@@ -9,9 +9,11 @@ void LoadConfig();
 
 static uintptr_t g_prevProcess, g_prevRender2d;
 static bool g_ready;
+int g_nProcess, g_nRender;
 
 static void CDECL_ hk_GameProcess() {
     CallC(g_prevProcess);
+    g_nProcess++;
     if (!g_ready || !g_cfg.enabled) return;
     if (!PlayerPed()) return;
     if (g_cfg.harness) Harness_Frame();
@@ -30,8 +32,10 @@ static void DrawDebug() {
 
 static void CDECL_ hk_Render2d() {
     CallC(g_prevRender2d);
+    g_nRender++;
     if (!g_ready || !g_cfg.enabled || !PlayerPed()) return;
     if (g_cfg.showDebug) DrawDebug();
+    if (g_cfg.stealthEnabled) Stealth_Draw();
     DrawNotices();
     CallC(A::Font_DrawFonts);
 }
@@ -66,6 +70,7 @@ static void Init() {
     bool ok = RedirectCall(A::CallSite_GameProcess, (void*)hk_GameProcess, &g_prevProcess, "CGame::Process");
     ok &= RedirectCall(A::CallSite_Render2d, (void*)hk_Render2d, &g_prevRender2d, "Render2dStuff");
     if (!ok) { Log("ERRO: hooks basicos falharam - mod desligado"); return; }
+    if (g_cfg.harness) AutoLoad_Init(g_cfg.autoLoadSlot);
     if (g_cfg.bikeEnabled) Bikes_Init();
     if (g_cfg.stealthEnabled) Stealth_Init();
     g_ready = true;

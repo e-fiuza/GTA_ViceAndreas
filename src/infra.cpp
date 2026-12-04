@@ -91,6 +91,7 @@ bool GamePaused() { return Mem<uint8_t>(A::UserPause) || Mem<uint8_t>(A::CodePau
 uint32_t TimeMs() { return Mem<uint32_t>(A::TimeMs); }
 float TimeStep() { return Mem<float>(A::TimeStep); }
 CVector& EntPos(void* e) { return Fld<CVector>(e, O::Pos); }
+void SetEntityHeading(void* e, float h) { CallT(A::SetHeading, (char*)e + 4, h); }
 int EntState(void* e) { return Fld<uint8_t>(e, O::TypeState) >> 3; }
 
 // ------------------------------------------------------------ config
@@ -113,6 +114,7 @@ void LoadConfig() {
     c.enabled        = IniBool(ini, "Geral", "Ativado", c.enabled);
     c.harness        = IniBool(ini, "Debug", "Harness", c.harness);
     c.showDebug      = IniBool(ini, "Debug", "MostrarInfo", c.showDebug);
+    c.autoLoadSlot   = GetPrivateProfileIntA("Debug", "AutoCarregarSlot", 0, ini);
     c.bikeEnabled    = IniBool(ini, "Motos", "Ativado", c.bikeEnabled);
     c.bikeKnockOff   = IniFloat(ini, "Motos", "ImpactoParaCair", c.bikeKnockOff);
     c.stealthEnabled = IniBool(ini, "StealthKill", "Ativado", c.stealthEnabled);

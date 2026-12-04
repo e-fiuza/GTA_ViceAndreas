@@ -50,18 +50,17 @@ void VaText(float x, float y, const char* utf8, CRGBA col, float scale, int alig
     CallC(A::Font_SetPropOn);
     CallC(A::Font_SetFontStyle, (short)1);
     CallC(A::Font_SetScale, scale * sx, scale * 1.6f * sy);
+    // Each of these setters also clears the other alignment flags, so the
+    // order matters: reset everything first, then enable the one we want.
     CallC(A::Font_SetJustifyOff);
+    CallC(A::Font_SetRightJustOff);
+    CallC(A::Font_SetCentreOff);
+    CallC(A::Font_SetWrapx, ScreenW());
     if (align == 1) {
+        CallC(A::Font_SetCentreSize, ScreenW() * 0.9f);
         CallC(A::Font_SetCentreOn);
-        CallC(A::Font_SetCentreSize, ScreenW());
-    } else {
-        CallC(A::Font_SetCentreOff);
-    }
-    if (align == 2) {
+    } else if (align == 2) {
         CallC(A::Font_SetRightJustOn);
-    } else {
-        CallC(A::Font_SetRightJustOff);
-        CallC(A::Font_SetWrapx, ScreenW());
     }
     CRGBA shadow = {0, 0, 0, col.a};
     CallC(A::Font_SetDropShadow, (short)2);

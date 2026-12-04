@@ -41,7 +41,7 @@ constexpr uintptr_t LoadAllRequested     = 0x40B5F0;   // (bool onlyPriority)
 constexpr uintptr_t VehicleNew           = 0x5BAB20;   // CVehicle::operator new(uint)
 constexpr uintptr_t CAutomobile_ctor     = 0x59E620;   // thiscall (int model, uint8 createdBy)
 constexpr uintptr_t CBike_ctor           = 0x615740;
-constexpr uintptr_t SetHeading           = 0x4BBA80;   // CPlaceable::SetHeading thiscall(float)
+constexpr uintptr_t SetHeading           = 0x4BBA80;   // CPlaceable::SetHeading thiscall(float); this = entity+4 !
 constexpr uintptr_t ClearSpaceForMission = 0x45F180;   // (CVector const&, CEntity*)
 constexpr uintptr_t WorldAdd             = 0x4DB3F0;
 constexpr uintptr_t WorldRemove          = 0x4DB310;
@@ -108,6 +108,7 @@ uint32_t TimeMs();
 float TimeStep();
 CVector& EntPos(void* e);
 int   EntState(void* e);
+void  SetEntityHeading(void* e, float h);   // calls CPlaceable::SetHeading on entity+4
 
 template <class F> void ForEachPed(F f);
 template <class F> void ForEachVehicle(F f);
@@ -130,6 +131,7 @@ struct Config {
     // [Debug]
     bool  harness = false;
     bool  showDebug = false;
+    int   autoLoadSlot = 0;
     // [Bikes]
     bool  bikeEnabled = true;
     float bikeKnockOff = 175.0f;
@@ -152,9 +154,11 @@ void DrawNotices();
 
 // features
 void Harness_Frame();
+void AutoLoad_Init(int slot);
 void Bikes_Init();
 void Stealth_Init();
 void Stealth_Frame();
+void Stealth_Draw();
 
 // ---------------------------------------------------------------- pool iteration
 struct VCPool { uint8_t* objects; uint8_t* byteMap; int size; int firstFree; };

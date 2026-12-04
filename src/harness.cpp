@@ -34,7 +34,7 @@ static void* SpawnVehicle(int id, bool bike) {
     CallT(bike ? A::CBike_ctor : A::CAutomobile_ctor, mem, id, (uint8_t)1);
     EntPos(mem) = pos;
     float heading = Fld<float>(p, O::Heading) + 1.5708f;
-    CallT(A::SetHeading, mem, heading);
+    SetEntityHeading(mem, heading);
     uint8_t& ts = Fld<uint8_t>(mem, O::TypeState);
     ts = (ts & 7) | (4 << 3);                 // STATUS_ABANDONED
     Fld<int>(mem, O::DoorLock) = 1;           // unlocked
@@ -84,6 +84,7 @@ static void Count() {
 
 static void Exec(char* line) {
     char* nl = strpbrk(line, "\r\n"); if (nl) *nl = 0;
+    if ((uint8_t)line[0] == 0xEF && (uint8_t)line[1] == 0xBB && (uint8_t)line[2] == 0xBF) line += 3;  // UTF-8 BOM
     while (*line == ' ') line++;
     if (!*line || *line == '#') return;
     Log("> %s", line);
@@ -96,13 +97,14 @@ static void Exec(char* line) {
     void* p = PlayerPed();
 
     if (!strcmp(cmd, "pos")) DumpPos();
-    else if (!strcmp(cmd, "tp") && n >= 3) { Teleport(a, b, c); if (n >= 4) CallT(A::SetHeading, p, d); DumpPos(); }
+    else if (!strcmp(cmd, "tp") && n >= 3) { Teleport(a, b, c); if (n >= 4) SetEntityHeading(p, d); DumpPos(); }
     else if (!strcmp(cmd, "car") && n >= 1) SpawnVehicle((int)a, false);
     else if (!strcmp(cmd, "bike") && n >= 1) SpawnVehicle((int)a, true);
     else if (!strcmp(cmd, "weapon") && n >= 1) GiveWeapon((int)a, n >= 2 ? (int)b : 100);
     else if (!strcmp(cmd, "health") && n >= 1) Fld<float>(p, O::Health) = a;
     else if (!strcmp(cmd, "money") && n >= 1) Mem<int>(A::Players + 0xA0) = (int)a;
     else if (!strcmp(cmd, "count")) Count();
+    else if (!strcmp(cmd, "frames")) { extern int g_nProcess, g_nRender; Log("frames: process %d render %d", g_nProcess, g_nRender); }
     else if (!strcmp(cmd, "msg")) ShowNotice(args, 8000);
     else if (!strcmp(cmd, "debug") && n >= 1) g_cfg.showDebug = a != 0;
     else if (!strcmp(cmd, "peek") && *args) {
