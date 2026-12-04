@@ -1,0 +1,132 @@
+// Debug-only test harness. Only active with [Debug] Harness=1.
+// Each line of <mod>\ViceAndreas_cmd.txt is executed once, then the file is
+// deleted. Results go to ViceAndreas.log.
+#include "va.h"
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <math.h>
+
+void Stealth_HarnessTest(const char* args);
+
+static bool LoadModelNow(int id) {
+    CallC(A::RequestModel, id, 0);
+    CallC(A::LoadAllRequested, false);
+    return true;
+}
+
+static void Teleport(float x, float y, float z) {
+    void* veh = PlayerVehicle();
+    void* e = veh ? veh : PlayerPed();
+    uintptr_t fn = Mem<uintptr_t>(Mem<uintptr_t>((uintptr_t)e) + 11 * 4);   // CEntity::Teleport
+    CallT(fn, e, x, y, z);
+}
+
+static void* SpawnVehicle(int id, bool bike) {
+    if (id < 130 || id > 236) { Log("harness: modelo de veiculo invalido %d", id); return nullptr; }
+    LoadModelNow(id);
+    void* p = PlayerPed();
+    CVector pp = EntPos(p);
+    CVector f = Fld<CVector>(p, O::Fwd);
+    CVector pos = {pp.x + f.x * 5.0f, pp.y + f.y * 5.0f, pp.z + 1.0f};
+    void* mem = CallC<void*>(A::VehicleNew, bike ? 0x4EC : 0x5DC);
+    if (!mem) { Log("harness: pool de veiculos cheio"); return nullptr; }
+    CallT(bike ? A::CBike_ctor : A::CAutomobile_ctor, mem, id, (uint8_t)1);
+    EntPos(mem) = pos;
+    float heading = Fld<float>(p, O::Heading) + 1.5708f;
+    CallT(A::SetHeading, mem, heading);
+    uint8_t& ts = Fld<uint8_t>(mem, O::TypeState);
+    ts = (ts & 7) | (4 << 3);                 // STATUS_ABANDONED
+    Fld<int>(mem, O::DoorLock) = 1;           // unlocked
+    CallC(A::ClearSpaceForMission, (const CVector*)&pos, mem);
+    CallC(A::WorldAdd, mem);
+    Log("harness: veiculo %d criado em %.1f %.1f %.1f (%p)", id, pos.x, pos.y, pos.z, mem);
+    return mem;
+}
+
+static void GiveWeapon(int type, int ammo) {
+    void* info = CallC<void*>(A::GetWeaponInfo, type);
+    int model = info ? Fld<int>(info, 0x54) : -1;
+    if (model > 0) LoadModelNow(model);
+    CallT(A::GiveWeapon, PlayerPed(), type, (unsigned)ammo, true);
+    CallT(A::SetCurrentWeaponType, PlayerPed(), type);
+    Log("harness: arma %d (modelo %d) municao %d", type, model, ammo);
+}
+
+static void DumpPos() {
+    void* p = PlayerPed();
+    CVector v = EntPos(p);
+    void* veh = PlayerVehicle();
+    Log("pos: %.2f %.2f %.2f heading %.2f vida %.0f colete %.0f estado %d arma %d veiculo %p(modelo %d) missao %d",
+        v.x, v.y, v.z, Fld<float>(p, O::Heading), Fld<float>(p, O::Health), Fld<float>(p, O::Armour),
+        Fld<int>(p, O::PedState), Fld<uint8_t>(p, O::CurWeapon), veh,
+        veh ? Fld<int16_t>(veh, O::ModelIndex) : -1, OnMission() ? 1 : 0);
+}
+
+static void Count() {
+    void* p = PlayerPed();
+    CVector pp = EntPos(p);
+    int peds = 0, nearPeds = 0, cars = 0, nearCars = 0;
+    ForEachPed([&](void* e) {
+        peds++;
+        CVector v = EntPos(e);
+        if (hypotf(v.x - pp.x, v.y - pp.y) < 80) nearPeds++;
+    });
+    ForEachVehicle([&](void* e) {
+        cars++;
+        CVector v = EntPos(e);
+        if (hypotf(v.x - pp.x, v.y - pp.y) < 120) nearCars++;
+    });
+    Log("contagem: peds %d (perto %d)  veiculos %d (perto %d)  maxPeds %d maxCarros %d densPed %.2f densCarro %.2f",
+        peds, nearPeds, cars, nearCars, Mem<int>(0x694DC8), Mem<int>(0x686FCC), Mem<float>(0x694DC0),
+        Mem<float>(0x686FC8));
+}
+
+static void Exec(char* line) {
+    char* nl = strpbrk(line, "\r\n"); if (nl) *nl = 0;
+    while (*line == ' ') line++;
+    if (!*line || *line == '#') return;
+    Log("> %s", line);
+    char cmd[32] = {0};
+    sscanf(line, "%31s", cmd);
+    const char* args = line + strlen(cmd);
+    while (*args == ' ') args++;
+    float a = 0, b = 0, c = 0, d = 0;
+    int n = sscanf(args, "%f %f %f %f", &a, &b, &c, &d);
+    void* p = PlayerPed();
+
+    if (!strcmp(cmd, "pos")) DumpPos();
+    else if (!strcmp(cmd, "tp") && n >= 3) { Teleport(a, b, c); if (n >= 4) CallT(A::SetHeading, p, d); DumpPos(); }
+    else if (!strcmp(cmd, "car") && n >= 1) SpawnVehicle((int)a, false);
+    else if (!strcmp(cmd, "bike") && n >= 1) SpawnVehicle((int)a, true);
+    else if (!strcmp(cmd, "weapon") && n >= 1) GiveWeapon((int)a, n >= 2 ? (int)b : 100);
+    else if (!strcmp(cmd, "health") && n >= 1) Fld<float>(p, O::Health) = a;
+    else if (!strcmp(cmd, "money") && n >= 1) Mem<int>(A::Players + 0xA0) = (int)a;
+    else if (!strcmp(cmd, "count")) Count();
+    else if (!strcmp(cmd, "msg")) ShowNotice(args, 8000);
+    else if (!strcmp(cmd, "debug") && n >= 1) g_cfg.showDebug = a != 0;
+    else if (!strcmp(cmd, "peek") && *args) {
+        uintptr_t addr = strtoul(args, nullptr, 16);
+        Log("peek %08X: %08X (%f)", (unsigned)addr, Mem<uint32_t>(addr), Mem<float>(addr));
+    }
+    else if (!strcmp(cmd, "stealth")) Stealth_HarnessTest(args);
+    else Log("comando desconhecido: %s", cmd);
+}
+
+void Harness_Frame() {
+    static DWORD last;
+    DWORD now = GetTickCount();
+    if (now - last < 250) return;
+    last = now;
+    char path[MAX_PATH];
+    snprintf(path, sizeof path, "%s\\ViceAndreas_cmd.txt", g_modDir);
+    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;
+    FILE* f = fopen(path, "r");
+    if (!f) return;
+    char lines[32][256];
+    int count = 0;
+    while (count < 32 && fgets(lines[count], 256, f)) count++;
+    fclose(f);
+    DeleteFileA(path);
+    for (int i = 0; i < count; i++) Exec(lines[i]);
+}
