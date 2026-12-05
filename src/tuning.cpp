@@ -81,6 +81,7 @@ struct Tune {
     uint8_t lvl[U_COUNT];
     uint8_t nitro;          // shots left
     int16_t wheel;          // wheel model, -1 = stock
+    int8_t kit[KIT_CATS];   // body kit part per category, -1 = stock
 };
 
 struct Car {
@@ -125,7 +126,11 @@ static bool AnyUpgrade(const Tune& t) {
     for (int i = 0; i < U_COUNT; i++) if (t.lvl[i]) return true;
     return false;
 }
-static bool HasTuning(const Tune& t) { return AnyUpgrade(t) || t.nitro || t.wheel >= 0; }
+static bool AnyKit(const Tune& t) {
+    for (int i = 0; i < KIT_CATS; i++) if (t.kit[i] >= 0) return true;
+    return false;
+}
+static bool HasTuning(const Tune& t) { return AnyUpgrade(t) || t.nitro || t.wheel >= 0 || AnyKit(t); }
 
 static Car* FindCar(void* veh) {
     for (auto& c : g_cars) if (c.used && c.veh == veh) return &c;
@@ -142,6 +147,7 @@ static Car* NewCar(void* veh) {
     best->used = true;
     best->veh = veh;
     best->t.wheel = -1;
+    for (auto& k : best->t.kit) k = -1;
     best->stamp = TimeMs();
     if (veh) {
         best->handle = CallC<int>(kGetVehicleRef, veh);
@@ -252,6 +258,7 @@ static bool SetWheels(Car& c, int model) {
 static void ApplyAll(Car& c) {
     ApplyHandling(c);
     if (c.t.wheel >= 0) SetWheels(c, c.t.wheel);
+    for (int k = 0; k < KIT_CATS; k++) if (c.t.kit[k] >= 0 && c.veh) Kit_Set(c.veh, k, c.t.kit[k]);
 }
 
 // ---------------------------------------------------------------- tracking
@@ -263,6 +270,7 @@ static void TrackCars() {
         if (!c.used || !c.veh) continue;
         if (CallC<void*>(A::GetVehicle, c.handle) != c.veh) {
             ReleaseHandling(c, false);                       // the vehicle no longer exists
+            Kit_Forget(c.veh);
             c.veh = nullptr;
             memset(c.wheelAtomics, 0, sizeof c.wheelAtomics);
             c.stamp = TimeMs();
@@ -734,6 +742,16 @@ static void ReadSidecar(int slot) {
         for (int i = 0; i < 5; i++) c->t.lvl[i] = (uint8_t)(l[i] < 0 ? 0 : l[i] > 3 ? 3 : l[i]);
         c->t.nitro = (uint8_t)(nitro < 0 ? 0 : nitro > 10 ? 10 : nitro);
         c->t.wheel = (int16_t)wheel;
+        const char* kit = strstr(line, " kit");          // version 2: body kit parts
+        if (kit) {
+            kit += 4;
+            for (int k = 0; k < KIT_CATS; k++) {
+                int v = -1, used = 0;
+                if (sscanf(kit, "%d%n", &v, &used) != 1) break;
+                c->t.kit[k] = (int8_t)(v < -1 || v >= Kit_NumParts(k) ? -1 : v);
+                kit += used;
+            }
+        }
         n++;
     }
     fclose(f);
@@ -797,6 +815,7 @@ void Tuning_Frame() {
     if (!g_ok || GamePaused()) return;
     Blips(true);
     TrackCars();
+    Kit_Frame();
     if (g_menu.open) { MenuFrame(); return; }
     ShopsFrame();
     if (g_cfg.nitroEnabled) NitroFrame(PlayerVehicle());
@@ -883,8 +902,38 @@ void Tuning_HarnessTest(const char* args) {
         Log("tune save %d: %s", slot, err == 0 ? "ok" : "falhou");
     } else if (!strcmp(sub, "forget") && v) {    // pretend the car was stored: drop the link, keep the record
         Car* c = FindCar(v);
-        if (c) { SetWheels(*c, -1); ReleaseHandling(*c, true); c->veh = nullptr; }
+        if (c) {
+            SetWheels(*c, -1);
+            for (int k = 0; k < KIT_CATS; k++) Kit_Set(v, k, -1);
+            ReleaseHandling(*c, true);
+            c->veh = nullptr;
+        }
         Log("tune forget: %s", c ? "registro solto" : "carro sem tuning");
+    } else if (!strcmp(sub, "kit") && v) {          // tune kit cat part (-1 = remove)
+        int cat = 0, part = -1; sscanf(rest, "%d %d", &cat, &part);
+        if (cat < 0 || cat >= KIT_CATS) return;
+        Car* c = FindCar(v); if (!c) c = NewCar(v);
+        c->c1 = Fld<uint8_t>(v, O::Color1); c->c2 = Fld<uint8_t>(v, O::Color2);
+        bool ok = Kit_Set(v, cat, part);
+        if (ok) c->t.kit[cat] = (int8_t)part;
+        Log("tune kit %d %d: %s", cat, part, ok ? "ok" : "nao encaixa neste carro");
+    } else if (!strcmp(sub, "kitlog") && v) {
+        Kit_Log(v);
+    } else if (!strcmp(sub, "look") && v) {        // tune look tras|frente|lado|cima|tras_perto [dist]
+        char vw[16] = "tras"; float dist = 5.5f;
+        sscanf(rest, "%15s %f", vw, &dist);
+        CVector f = Fld<CVector>(v, O::Fwd), r = Fld<CVector>(v, O::Right), p = EntPos(v);
+        float a = -0.75f, b = 0.55f, h = 0.45f;      // camera = p + f*a*d + r*b*d + up*h*d
+        if (!strcmp(vw, "frente")) { a = 0.75f; b = 0.55f; }
+        else if (!strcmp(vw, "lado")) { a = 0.0f; b = 1.0f; h = 0.12f; }
+        else if (!strcmp(vw, "cima")) { a = -0.25f; b = 0.05f; h = 1.0f; }
+        else if (!strcmp(vw, "atras")) { a = -1.0f; b = 0.0f; h = 0.25f; }
+        CVector cam = {p.x + (f.x * a + r.x * b) * dist, p.y + (f.y * a + r.y * b) * dist, p.z + h * dist};
+        CVector up = {0, 0, 0}, tg = {p.x, p.y, p.z + 0.3f};
+        CallT(kCamFixed, reinterpret_cast<void*>(kCamera), (const CVector*)&cam, (const CVector*)&up);
+        CallT(kCamTakeNoEnt, reinterpret_cast<void*>(kCamera), (const CVector*)&tg, (short)2, 1);
+    } else if (!strcmp(sub, "kitdbg")) {
+        void Kit_Debug(); Kit_Debug();
     } else if (!strcmp(sub, "list")) {
         for (auto& c : g_cars) if (c.used)
             Log("  carro %d veh %p pos %.1f %.1f %.1f cores %d/%d motor %d nitro %d roda %d", c.model, c.veh, c.pos.x,

@@ -180,6 +180,18 @@ void Reactions_Frame();
 void Tuning_Init();
 void Tuning_Frame();
 void Tuning_Draw();
+// body kit parts (bodykit.cpp)
+constexpr int KIT_CATS = 3;      // aerofolio, capo, teto
+const char* Kit_CatName(int cat);
+int  Kit_NumParts(int cat);
+const char* Kit_PartName(int cat, int part);
+int  Kit_PartPrice(int cat, int part);
+bool Kit_Fits(void* veh, int cat, int part);
+int  Kit_Count(void* veh, int cat);
+bool Kit_Set(void* veh, int cat, int part);     // part -1 = remove
+void Kit_Forget(void* veh);
+void Kit_Frame();
+void Kit_Log(void* veh);
 
 // ---------------------------------------------------------------- pool iteration
 struct VCPool { uint8_t* objects; uint8_t* byteMap; int size; int firstFree; };
