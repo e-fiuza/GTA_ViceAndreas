@@ -19,6 +19,7 @@ static void CDECL_ hk_GameProcess() {
     if (g_cfg.harness) Harness_Frame();
     if (g_cfg.stealthEnabled) Stealth_Frame();
     Reactions_Frame();
+    if (g_cfg.tuningEnabled) Tuning_Frame();
 }
 
 static void DrawDebug() {
@@ -37,6 +38,7 @@ static void CDECL_ hk_Render2d() {
     if (!g_ready || !g_cfg.enabled || !PlayerPed()) return;
     if (g_cfg.showDebug) DrawDebug();
     if (g_cfg.stealthEnabled) Stealth_Draw();
+    if (g_cfg.tuningEnabled) Tuning_Draw();
     DrawNotices();
     CallC(A::Font_DrawFonts);
 }
@@ -75,6 +77,7 @@ static void Init() {
     if (g_cfg.bikeEnabled) Bikes_Init();
     if (g_cfg.stealthEnabled) Stealth_Init();
     Reactions_Init();
+    if (g_cfg.tuningEnabled) Tuning_Init();
     g_ready = true;
     Log("pronto");
 }

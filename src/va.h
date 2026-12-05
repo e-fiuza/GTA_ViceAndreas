@@ -120,6 +120,7 @@ void LogInit(const char* path);
 // memory patching
 bool Unprotect(uintptr_t a, size_t n);
 bool CheckBytes(uintptr_t a, const char* hexPattern);       // "E8 ?? ?? ?? ?? 8B"
+bool CheckFn(uintptr_t a, const char* hexPattern);          // CheckBytes, or a hook jump (E9) of another mod
 uintptr_t CallTarget(uintptr_t callSite);                   // current E8 target
 bool RedirectCall(uintptr_t callSite, void* newTarget, uintptr_t* prevTarget, const char* name);
 bool WritePtr(uintptr_t a, uintptr_t value);
@@ -146,6 +147,13 @@ struct Config {
     int   armGangChance = 45;
     int   armCriminalChance = 50;
     int   armCivilianChance = 6;
+    // [Tuning] / [Nitro]
+    bool  tuningEnabled = true;
+    float priceMult = 1.0f;
+    bool  nitroEnabled = true;
+    float nitroSeconds = 10.0f;
+    float nitroForce = 1.0f;
+    int   nitroKey = 0;          // extra keyboard key (virtual-key code), 0 = only the fire button
 };
 extern Config g_cfg;
 extern char g_modDir[MAX_PATH];
@@ -169,6 +177,9 @@ void Stealth_Frame();
 void Stealth_Draw();
 void Reactions_Init();
 void Reactions_Frame();
+void Tuning_Init();
+void Tuning_Frame();
+void Tuning_Draw();
 
 // ---------------------------------------------------------------- pool iteration
 struct VCPool { uint8_t* objects; uint8_t* byteMap; int size; int firstFree; };

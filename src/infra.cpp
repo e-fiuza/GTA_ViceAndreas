@@ -45,6 +45,17 @@ bool CheckBytes(uintptr_t a, const char* pat) {
     return true;
 }
 
+bool CheckFn(uintptr_t a, const char* pat) {
+    if (CheckBytes(a, pat)) return true;
+    if (Mem<uint8_t>(a) == 0xE9) {          // another mod (GInput, ...) jumps from here: call through it
+        Log("funcao %08X ja tem hook de outro mod (E9 -> %08X) - chamando atraves dele", (unsigned)a,
+            (unsigned)(a + 5 + Mem<int32_t>(a + 1)));
+        return true;
+    }
+    Log("assinatura diferente em %08X", (unsigned)a);
+    return false;
+}
+
 uintptr_t CallTarget(uintptr_t site) {
     uint8_t op = Mem<uint8_t>(site);
     if (op != 0xE8 && op != 0xE9) return 0;
@@ -126,6 +137,13 @@ void LoadConfig() {
     c.armGangChance  = GetPrivateProfileIntA("Reacoes", "ChanceArmaGangue", c.armGangChance, ini);
     c.armCriminalChance = GetPrivateProfileIntA("Reacoes", "ChanceArmaCriminoso", c.armCriminalChance, ini);
     c.armCivilianChance = GetPrivateProfileIntA("Reacoes", "ChanceArmaCivilDurao", c.armCivilianChance, ini);
+    c.tuningEnabled  = IniBool(ini, "Tuning", "Ativado", c.tuningEnabled);
+    c.priceMult      = IniFloat(ini, "Tuning", "MultiplicadorDePreco", c.priceMult);
+    c.nitroEnabled   = IniBool(ini, "Nitro", "Ativado", c.nitroEnabled);
+    c.nitroSeconds   = IniFloat(ini, "Nitro", "DuracaoSegundos", c.nitroSeconds);
+    c.nitroForce     = IniFloat(ini, "Nitro", "Forca", c.nitroForce);
+    c.nitroKey       = GetPrivateProfileIntA("Nitro", "TeclaExtra", c.nitroKey, ini);
+    if (c.nitroSeconds < 1) c.nitroSeconds = 1;
     Log("config: harness=%d moto=%d(%.0f) stealth=%d(%.2f)", c.harness, c.bikeEnabled,
         c.bikeKnockOff, c.stealthEnabled, c.stealthRange);
 }

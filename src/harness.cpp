@@ -114,13 +114,23 @@ static void Exec(char* line) {
     else if (!strcmp(cmd, "drive")) {                 // get into the nearest vehicle as driver
         void* best = nullptr; float bd = 12.0f;
         CVector pp = EntPos(p);
+        void* cur = PlayerVehicle();
         ForEachVehicle([&](void* v) {
+            if (v == cur) return;
             CVector q = EntPos(v);
             float dd = hypotf(q.x - pp.x, q.y - pp.y);
             if (dd < bd) { bd = dd; best = v; }
         });
-        if (best) CallT(0x521F10, p, 18 /*ENTER_CAR_AS_DRIVER*/, best);
+        if (best && strstr(args, "warp")) {           // drive warp: straight into the seat (bikes too)
+            CallT(0x521F10, p, 18 /*ENTER_CAR_AS_DRIVER*/, best);
+            CallT(0x4EF8B0, p, best);                    // CPed::WarpPedIntoCar
+        } else if (best) CallT(0x521F10, p, 18 /*ENTER_CAR_AS_DRIVER*/, best);
         Log("harness: entrar em %p (%.1fm)", best, bd);
+    }
+    else if (!strcmp(cmd, "exit")) {                  // leave the current vehicle
+        void* v = PlayerVehicle();
+        if (v) CallT(0x521F10, p, 16 /*LEAVE_CAR*/, v);
+        Log("harness: sair de %p", v);
     }
     else if (!strcmp(cmd, "push") && n >= 1) {        // launch the player's vehicle forward (m/frame)
         void* v = PlayerVehicle();
@@ -132,6 +142,7 @@ static void Exec(char* line) {
     }
     else if (!strcmp(cmd, "stealth")) Stealth_HarnessTest(args);
     else if (!strcmp(cmd, "react")) { void Reactions_HarnessTest(const char*); Reactions_HarnessTest(args); }
+    else if (!strcmp(cmd, "tune")) { void Tuning_HarnessTest(const char*); Tuning_HarnessTest(args); }
     else Log("comando desconhecido: %s", cmd);
 }
 

@@ -61,8 +61,8 @@ static void Kill(void* victim, void* player) {
 }
 
 void Stealth_Init() {
-    g_ok = CheckBytes(kWeaponJustDown, "53 89 CB 66 83 BB F0 00 00 00 00") &&
-           CheckBytes(kInflictDamage, "D9 05 70 41 69 00 53 56 57");
+    g_ok = CheckFn(kWeaponJustDown, "53 89 CB 66 83 BB F0 00 00 00 00") &&
+           CheckFn(kInflictDamage, "D9 05 70 41 69 00 53 56 57");
     Log("stealth: %s", g_ok ? "ativo" : "assinaturas diferentes - desligado");
 }
 
