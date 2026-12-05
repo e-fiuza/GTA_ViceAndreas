@@ -55,7 +55,8 @@ struct Shop {
 };
 static Shop g_shops[] = {
     // lock-up garages in Washington Beach (wshgarage02, no script uses them); doors face east
-    {"Oficina de Washington Beach", -98.5f, -1333.2f, 10.5f, -1.5708f, -1},
+    // (car stops 4.5 m out from the doors, clear of the awning posts, so the menu cameras see it)
+    {"Oficina de Washington Beach", -94.0f, -1333.2f, 10.5f, -1.5708f, -1},
     // mansion garage on Starfish Island (Man4garagedoors, unused); doors face south
     {"Oficina de Starfish Island", -490.5f, -433.5f, 10.7f, 3.1416f, -1},
 };
@@ -70,11 +71,15 @@ static const int kNitroShots[3] = {2, 5, 10};
 static const int kNitroPrice[3] = {200, 500, 1000};
 static const int kPaintPrice = 150, kWheelPrice = 500;
 
+// model >= 1000: SA wheel (1000 + index into kit's SA wheels)
 struct WheelOpt { int16_t model; const char* name; };
 static const WheelOpt kWheels[] = {
     {-1, "Original"}, {250, "Esportiva"}, {254, "Liga leve"}, {253, "Clássica"}, {237, "Aro cromado"},
     {251, "Sedã"}, {256, "Compacta"}, {238, "Off-road"}, {239, "Caminhão"}, {255, "Picape"},
-    {252, "Van"}};
+    {252, "Van"}, {1000, "SA Shadow"}, {1001, "SA Mega"}, {1002, "SA Rimshine"}, {1003, "SA Wires"},
+    {1004, "SA Classic"}, {1005, "SA Twist"}, {1006, "SA Cutter"}, {1007, "SA Switch"}, {1008, "SA Grove"},
+    {1009, "SA Import"}, {1010, "SA Dollar"}, {1011, "SA Trance"}, {1012, "SA Atomic"}, {1013, "SA Ahab"},
+    {1014, "SA Virtual"}, {1015, "SA Access"}, {1016, "SA Offroad"}};
 static constexpr int kNumWheels = sizeof(kWheels) / sizeof(kWheels[0]);
 
 struct Tune {
@@ -82,6 +87,8 @@ struct Tune {
     uint8_t nitro;          // shots left
     int16_t wheel;          // wheel model, -1 = stock
     int8_t kit[KIT_CATS];   // body kit part per category, -1 = stock
+    uint8_t neon, height, smoke;   // looks.cpp: colour (0 off), ride height level, tyre smoke colour (0 normal)
+    uint8_t rim;                   // rim colour (0 = original)
 };
 
 struct Car {
@@ -130,7 +137,9 @@ static bool AnyKit(const Tune& t) {
     for (int i = 0; i < KIT_CATS; i++) if (t.kit[i] >= 0) return true;
     return false;
 }
-static bool HasTuning(const Tune& t) { return AnyUpgrade(t) || t.nitro || t.wheel >= 0 || AnyKit(t); }
+static bool HasTuning(const Tune& t) {
+    return AnyUpgrade(t) || t.nitro || t.wheel >= 0 || AnyKit(t) || t.neon || t.height || t.smoke || t.rim;
+}
 
 static Car* FindCar(void* veh) {
     for (auto& c : g_cars) if (c.used && c.veh == veh) return &c;
@@ -220,8 +229,10 @@ static bool SetWheels(Car& c, int model) {
     if (!g_wheelsOk || !v || VehClass(v) != 0) return false;
     void* clump = Fld<void*>(v, kRwObject);
     if (!clump) return false;
-    void* mi = model >= 0 ? ModelInfo(model) : nullptr;
-    if (model >= 0 && !mi) return false;
+    bool sa = model >= 1000;
+    void* mi = model >= 0 && !sa ? ModelInfo(model) : nullptr;
+    void* saLib = sa ? Kit_SaWheel(model - 1000) : nullptr;
+    if (model >= 0 && !mi && !saLib) return false;
     int changed = 0;
     for (int node = 1; node <= 6; node++) {                  // CAR_WHEEL_RF .. CAR_WHEEL_LB
         void*& ours = c.wheelAtomics[node - 1];
@@ -240,14 +251,20 @@ static bool SetWheels(Car& c, int model) {
             fl = model >= 0 ? (fl & ~4) : (fl | 4);
         }
         if (model >= 0) {
-            uintptr_t create = Mem<uintptr_t>(Mem<uintptr_t>((uintptr_t)mi) + 0xC);   // CreateInstance()
-            void* atomic = CallT<void*>(create, mi);
+            void* atomic;
+            if (sa) atomic = CallC<void*>(0x640FD0, saLib);                          // RpAtomicClone
+            else {
+                uintptr_t create = Mem<uintptr_t>(Mem<uintptr_t>((uintptr_t)mi) + 0xC);   // CreateInstance()
+                atomic = CallT<void*>(create, mi);
+            }
             if (!atomic) continue;
             void* own = Fld<void*>(atomic, 4);
             if (own) CallC(kFrameDestroy, own);
             CallC(kAtomicSetFrame, atomic, frame);
             CallC(kClumpAddAtomic, clump, atomic);
-            CallC(kSetRenderCB, atomic, (void*)kWheelRenderCB);
+            // the game's wheel callback picks an LOD through the atomic's model info, which
+            // our SA library atomics don't have
+            CallC(kSetRenderCB, atomic, sa ? (void*)0x6405A0 : (void*)kWheelRenderCB);
             ours = atomic;
         }
         changed++;
@@ -257,7 +274,9 @@ static bool SetWheels(Car& c, int model) {
 
 static void ApplyAll(Car& c) {
     ApplyHandling(c);
-    if (c.t.wheel >= 0) SetWheels(c, c.t.wheel);
+    bool ours = false;
+    for (void* w : c.wheelAtomics) ours |= w != nullptr;
+    if (c.t.wheel >= 0 || ours) SetWheels(c, c.t.wheel);
     for (int k = 0; k < KIT_CATS; k++) if (c.t.kit[k] >= 0 && c.veh) Kit_Set(c.veh, k, c.t.kit[k]);
 }
 
@@ -271,6 +290,7 @@ static void TrackCars() {
         if (CallC<void*>(A::GetVehicle, c.handle) != c.veh) {
             ReleaseHandling(c, false);                       // the vehicle no longer exists
             Kit_Forget(c.veh);
+            Look_Forget(c.veh);
             c.veh = nullptr;
             memset(c.wheelAtomics, 0, sizeof c.wheelAtomics);
             c.stamp = TimeMs();
@@ -381,25 +401,40 @@ static void NitroFrame(void* v) {
 }
 
 // ---------------------------------------------------------------- menu
-enum { M_NITRO, M_ENGINE, M_BRAKES, M_TYRES, M_SUSP, M_ARMOUR, M_COLOR1, M_COLOR2, M_WHEELS, M_EXIT, M_COUNT };
+// Two levels: categories, then the items of one category. Left/Right previews an
+// option live on the car (paint, wheels, parts, neon, height); Enter buys it;
+// Backspace goes back (unbought previews are undone).
+enum { K_UPG, K_NITRO, K_KIT, K_COLOR1, K_COLOR2, K_WHEELS, K_NEON, K_HEIGHT, K_SMOKE, K_RIM };
+enum { C_PERF, C_BODY, C_WHEELS, C_PAINT, C_LOOKS, C_EXIT, C_COUNT };
+static const char* kCatLabel[C_COUNT] = {"Desempenho", "Carroceria", "Rodas e pneus", "Pintura", "Visual",
+                                         "Sair da oficina"};
+static const int kNeonPrice = 800, kHeightPrice = 350, kSmokePrice = 300, kRimPrice = 250;
+struct Item { uint8_t kind; int8_t arg; };
 
 struct Menu {
     bool open;
     int shop;
     void* veh;
     Car* car;
-    int item;
-    int opt[M_COUNT];
-    uint8_t origC1, origC2;
-    int16_t origWheel;          // wheel shown when the menu opened
+    int level;                  // 0 categories, 1 items
+    int cat, catSel;
+    Item items[16];
+    int nItems, item;
+    int opt[16];
+    int kitOpt[KIT_CATS][10];   // option index -> part id (0 = stock / -1)
+    int kitN[KIT_CATS];
+    Tune show;                  // what the car shows now (owned + preview of the current option)
+    int8_t shownKit[KIT_CATS];
+    uint8_t showC1, showC2;
     int16_t shownWheel;
     uint32_t msgUntil;
     char msg[128];
     int leftShop;               // shop the player must leave before it opens again (-1 none)
 };
-static Menu g_menu = {false, 0, nullptr, nullptr, 0, {}, 0, 0, -1, -1, 0, "", -1};
+static Menu g_menu = {false, 0, nullptr, nullptr, 0, 0, 0, {}, 0, 0, {}, {}, {}, {}, {}, 0, 0, -1, 0, "", -1};
 
 static bool MenuOwns(const Car* c) { return g_menu.open && g_menu.car == c; }
+static const Tune& ShownTune(const Car& c) { return MenuOwns(&c) ? g_menu.show : c.t; }
 
 static int NumColours() {
     int n = 0;
@@ -419,16 +454,158 @@ static void SetControls(bool disabled) {
     if (disabled) d |= 0x200; else d &= (uint16_t)~0x200;
 }
 
-static void ShopCamera(const Shop& s, void* v) {
-    CVector f = Fld<CVector>(v, O::Fwd), r = Fld<CVector>(v, O::Right);
-    CVector p = EntPos(v);
-    CVector cam = {p.x + f.x * 6.0f + r.x * 3.5f, p.y + f.y * 6.0f + r.y * 3.5f, p.z + 1.6f};
-    CVector up = {0, 0, 0};
-    CVector tgt = {p.x, p.y, p.z + 0.2f};
-    void* camera = reinterpret_cast<void*>(kCamera);
-    CallT(kCamFixed, camera, (const CVector*)&cam, (const CVector*)&up);
-    CallT(kCamTakeNoEnt, camera, (const CVector*)&tgt, (short)2, 1);
-    (void)s;
+// camera = car + fwd*a*dist + right*b*dist + up*h*dist, looking at the car
+constexpr uintptr_t kLineOfSightClear = 0x4DA560;   // CWorld::GetIsLineOfSightClear
+static bool g_camLog;
+static void LookAtCar(void* v, float a, float b, float h, float dist, float tz = 0.2f, bool menu = false) {
+    CVector f = Fld<CVector>(v, O::Fwd), r = Fld<CVector>(v, O::Right), p = EntPos(v);
+    CVector up = {0, 0, 0}, tg = {p.x, p.y, p.z + tz};
+    auto at = [&](float bb, float dd) {
+        return CVector{p.x + (f.x * a + r.x * bb) * dd, p.y + (f.y * a + r.y * bb) * dd, p.z + h * dd};
+    };
+    // the shops are cramped (walls, pillars, poles): of the asked view, its mirror on the
+    // other side and closer versions, keep the one that sees most of the car (front,
+    // middle and rear, low and high; buildings, objects and dummies block, cars don't)
+    static const float kTry[][2] = {{1, 1}, {-1, 1}, {1, 0.75f}, {-1, 0.75f}, {1, 0.55f}, {-1, 0.55f}, {1, 0.4f}, {-1, 0.4f}};
+    CVector cam = at(b, dist);
+    int best = -1, bi = 0;
+    for (auto& t : kTry) {
+        CVector c = at(b * t[0], dist * t[1]);
+        int score = 0;
+        for (float al = -1.8f; al <= 1.81f; al += 1.8f)
+            for (float up = -0.2f; up <= 0.41f; up += 0.6f) {
+                CVector q = {p.x + f.x * al, p.y + f.y * al, p.z + up};
+                if (CallC<bool>(kLineOfSightClear, (const CVector*)&c, (const CVector*)&q, true, false, false, true, true,
+                                true, false)) score++;
+            }
+        if (score > best) { best = score; cam = c; bi = int(&t - kTry); }
+        if (score == 6) break;
+    }
+    if (g_camLog) Log("camera: vista %d, %d/6 pontos do carro visiveis", bi, best);
+    if (menu) {         // the menu covers the left of the screen: aim left of the car so it shows on the right
+        float dx = tg.x - cam.x, dy = tg.y - cam.y, l = sqrtf(dx * dx + dy * dy);
+        if (l > 0.1f) { float k = 0.17f * dist / l; tg.x -= dy * k; tg.y += dx * k; }
+    }
+    CallT(kCamFixed, reinterpret_cast<void*>(kCamera), (const CVector*)&cam, (const CVector*)&up);
+    CallT(kCamTakeNoEnt, reinterpret_cast<void*>(kCamera), (const CVector*)&tg, (short)2, 1);
+}
+
+static void ItemCamera() {
+    const Menu& m = g_menu;
+    void* v = m.veh;
+    if (m.level == 0 || m.nItems == 0) { LookAtCar(v, 0.78f, 0.45f, 0.24f, 7.0f, 0.2f, true); return; }
+    const Item& it = m.items[m.item];
+    switch (it.kind) {
+    case K_KIT:
+        switch (it.arg) {
+        case 0: case 4: LookAtCar(v, -0.80f, 0.45f, 0.22f, 6.0f, 0.1f, true); break;        // spoiler, diffuser
+        case 1: LookAtCar(v, 0.80f, 0.40f, 0.40f, 5.5f, 0.2f, true); break;                       // bonnet
+        case 2: LookAtCar(v, -0.35f, 0.40f, 0.85f, 5.5f, 0.2f, true); break;                      // roof
+        case 3: LookAtCar(v, 0.85f, 0.42f, 0.08f, 5.5f, -0.1f, true); break;                // front bumper
+        case 5: LookAtCar(v, 0.10f, 1.00f, 0.08f, 5.5f, -0.1f, true); break;                // skirts
+        default: LookAtCar(v, 0.35f, 0.95f, 0.18f, 5.5f, 0.2f, true); break;                      // windows
+        }
+        break;
+    case K_WHEELS: case K_HEIGHT: case K_RIM: LookAtCar(v, 0.25f, 1.00f, 0.06f, 5.5f, -0.1f, true); break;
+    case K_SMOKE: LookAtCar(v, -0.55f, 0.85f, 0.10f, 6.0f, 0.2f, true); break;
+    case K_NEON: LookAtCar(v, 0.45f, 0.90f, 0.30f, 6.5f, -0.3f, true); break;
+    default: LookAtCar(v, 0.78f, 0.45f, 0.24f, 7.0f, 0.2f, true); break;
+    }
+}
+
+static void BuildItems() {
+    Menu& m = g_menu;
+    Car& c = *m.car;
+    bool bike = VehClass(m.veh) == 5;
+    m.nItems = 0;
+    auto add = [&](int kind, int arg, int opt) { m.items[m.nItems] = Item{(uint8_t)kind, (int8_t)arg}; m.opt[m.nItems++] = opt; };
+    auto kitOpt = [&](int k) { for (int i = 0; i < m.kitN[k]; i++) if (m.kitOpt[k][i] == c.t.kit[k]) return i; return 0; };
+    switch (m.cat) {
+    case C_PERF:
+        for (int u = 0; u < U_COUNT; u++) add(K_UPG, u, c.t.lvl[u] < 3 ? c.t.lvl[u] : 2);
+        add(K_NITRO, 0, 0);
+        break;
+    case C_BODY:
+        if (!bike) for (int k = 0; k < KIT_CATS - 1; k++) if (m.kitN[k] > 1) add(K_KIT, k, kitOpt(k));
+        break;
+    case C_WHEELS:
+        if (!bike) {
+            int w = 0;
+            for (int i = 0; i < kNumWheels; i++) if (kWheels[i].model == c.t.wheel) w = i;
+            add(K_WHEELS, 0, w);
+            add(K_RIM, 0, c.t.rim);
+            add(K_SMOKE, 0, c.t.smoke);
+        }
+        break;
+    case C_PAINT:
+        add(K_COLOR1, 0, c.c1);
+        add(K_COLOR2, 0, c.c2);
+        break;
+    case C_LOOKS:
+        if (!bike && m.kitN[KIT_CATS - 1] > 1) add(K_KIT, KIT_CATS - 1, kitOpt(KIT_CATS - 1));
+        if (!bike) {
+            add(K_NEON, 0, c.t.neon);
+            add(K_HEIGHT, 0, c.t.height);
+        }
+        break;
+    }
+    m.item = 0;
+}
+
+static int OptCount(const Item& it) {
+    switch (it.kind) {
+    case K_NITRO: return 3;
+    case K_KIT: return g_menu.kitN[it.arg];
+    case K_COLOR1: case K_COLOR2: return NumColours();
+    case K_WHEELS: return kNumWheels;
+    case K_NEON: case K_SMOKE: return LOOK_COLOURS;
+    case K_HEIGHT: return LOOK_HEIGHTS;
+    case K_RIM: return LOOK_RIMS;
+    default: return 3;
+    }
+}
+
+static int ItemPrice(const Item& it, int o) {
+    switch (it.kind) {
+    case K_UPG: return Price(kUpPrice[it.arg][o]);
+    case K_NITRO: return Price(kNitroPrice[o]);
+    case K_KIT: { int p = g_menu.kitOpt[it.arg][o]; return p < 0 ? 0 : Price(Kit_PartPrice(it.arg, p)); }
+    case K_COLOR1: case K_COLOR2: return Price(kPaintPrice);
+    case K_WHEELS: return Price(kWheelPrice);
+    case K_NEON: return o ? Price(kNeonPrice) : 0;
+    case K_HEIGHT: return o ? Price(kHeightPrice * o) : 0;
+    case K_SMOKE: return o ? Price(kSmokePrice) : 0;
+    case K_RIM: return o ? Price(kRimPrice) : 0;
+    }
+    return 0;
+}
+
+// what the car shows = what it owns, plus the option under the cursor
+static void Preview() {
+    Menu& m = g_menu;
+    Car& c = *m.car;
+    m.show = c.t;
+    m.showC1 = c.c1; m.showC2 = c.c2;
+    if (m.level == 1 && m.nItems > 0) {
+        const Item& it = m.items[m.item];
+        int o = m.opt[m.item];
+        switch (it.kind) {
+        case K_KIT: m.show.kit[it.arg] = (int8_t)m.kitOpt[it.arg][o]; break;
+        case K_COLOR1: m.showC1 = (uint8_t)o; break;
+        case K_COLOR2: m.showC2 = (uint8_t)o; break;
+        case K_WHEELS: m.show.wheel = kWheels[o].model; break;
+        case K_NEON: m.show.neon = (uint8_t)o; break;
+        case K_HEIGHT: m.show.height = (uint8_t)o; break;
+        case K_SMOKE: m.show.smoke = (uint8_t)o; break;
+        case K_RIM: m.show.rim = (uint8_t)o; break;
+        default: break;
+        }
+    }
+    Fld<uint8_t>(m.veh, O::Color1) = m.showC1;
+    Fld<uint8_t>(m.veh, O::Color2) = m.showC2;
+    if (m.show.wheel != m.shownWheel && VehClass(m.veh) == 0) { SetWheels(c, m.show.wheel); m.shownWheel = m.show.wheel; }
+    for (int k = 0; k < KIT_CATS; k++)
+        if (m.show.kit[k] != m.shownKit[k]) { Kit_Set(m.veh, k, m.show.kit[k]); m.shownKit[k] = m.show.kit[k]; }
 }
 
 static void OpenMenu(int shop, void* v) {
@@ -439,13 +616,14 @@ static void OpenMenu(int shop, void* v) {
     c->c1 = Fld<uint8_t>(v, O::Color1);
     c->c2 = Fld<uint8_t>(v, O::Color2);
     c->pos = EntPos(v);
-    m.open = true; m.shop = shop; m.veh = v; m.car = c; m.item = 0;
-    m.origC1 = c->c1; m.origC2 = c->c2;
-    m.origWheel = c->t.wheel; m.shownWheel = c->t.wheel;
-    for (int& o : m.opt) o = 0;
-    m.opt[M_COLOR1] = m.origC1; m.opt[M_COLOR2] = m.origC2;
-    for (int i = 0; i < kNumWheels; i++) if (kWheels[i].model == c->t.wheel) m.opt[M_WHEELS] = i;
-    for (int u = 0; u < U_COUNT; u++) m.opt[M_ENGINE + u] = c->t.lvl[u] < 3 ? c->t.lvl[u] : 2;
+    m.open = true; m.shop = shop; m.veh = v; m.car = c; m.level = 0; m.cat = 0; m.catSel = 0; m.nItems = 0;
+    m.shownWheel = c->t.wheel;
+    for (int k = 0; k < KIT_CATS; k++) {
+        m.shownKit[k] = c->t.kit[k];
+        m.kitN[k] = 0;
+        m.kitOpt[k][m.kitN[k]++] = -1;
+        for (int p = 0; p < Kit_NumParts(k) && m.kitN[k] < 10; p++) if (Kit_Fits(v, k, p)) m.kitOpt[k][m.kitN[k]++] = p;
+    }
     const Shop& s = g_shops[shop];
     uintptr_t tp = Mem<uintptr_t>(Mem<uintptr_t>((uintptr_t)v) + 11 * 4);   // CEntity::Teleport
     CallT(tp, v, s.x, s.y, s.z);
@@ -453,82 +631,74 @@ static void OpenMenu(int shop, void* v) {
     Fld<CVector>(v, O::MoveSpeed) = CVector{0, 0, 0};
     Fld<CVector>(v, O::TurnSpeed) = CVector{0, 0, 0};
     SetControls(true);
-    ShopCamera(s, v);
+    Preview();
+    ItemCamera();
     Log("oficina: aberta (%s) carro %d dinheiro %d", s.name, Fld<int16_t>(v, O::ModelIndex), Money());
 }
 
 static void CloseMenu() {
     Menu& m = g_menu;
     if (!m.open) return;
-    // undo previews that were not bought
-    if (m.veh) {
-        Fld<uint8_t>(m.veh, O::Color1) = m.car->c1;
-        Fld<uint8_t>(m.veh, O::Color2) = m.car->c2;
-        if (m.shownWheel != m.car->t.wheel) SetWheels(*m.car, m.car->t.wheel);
+    if (m.veh && m.car->veh == m.veh) {   // undo previews that were not bought (car still there)
+        m.level = 0;
+        Preview();
     }
-    if (!HasTuning(m.car->t) && m.car->veh) { ReleaseHandling(*m.car, true); m.car->used = false; }
     m.open = false;
+    if (!HasTuning(m.car->t) && m.car->veh) {
+        Look_Release(m.car->veh);
+        ReleaseHandling(*m.car, true);
+        m.car->used = false;
+    }
     m.leftShop = m.shop;
     SetControls(false);
     CallT(kCamRestore, reinterpret_cast<void*>(kCamera));
     Log("oficina: fechada, dinheiro %d", Money());
 }
 
-static int OptCount(int item) {
-    switch (item) {
-    case M_NITRO: return 3;
-    case M_COLOR1: case M_COLOR2: return NumColours();
-    case M_WHEELS: return kNumWheels;
-    case M_EXIT: return 1;
-    default: return 3;
-    }
-}
-
-static int ItemPrice(int item) {
-    const Menu& m = g_menu;
-    switch (item) {
-    case M_NITRO: return Price(kNitroPrice[m.opt[item]]);
-    case M_COLOR1: case M_COLOR2: return Price(kPaintPrice);
-    case M_WHEELS: return Price(kWheelPrice);
-    case M_EXIT: return 0;
-    default: return Price(kUpPrice[item - M_ENGINE][m.opt[item]]);
-    }
-}
-
-static void Preview() {
-    Menu& m = g_menu;
-    Fld<uint8_t>(m.veh, O::Color1) = (uint8_t)m.opt[M_COLOR1];
-    Fld<uint8_t>(m.veh, O::Color2) = (uint8_t)m.opt[M_COLOR2];
-    int w = kWheels[m.opt[M_WHEELS]].model;
-    if (w != m.shownWheel && VehClass(m.veh) == 0) { SetWheels(*m.car, w); m.shownWheel = (int16_t)w; }
-}
-
 static void Buy() {
     Menu& m = g_menu;
     Car& c = *m.car;
-    int item = m.item;
-    if (item == M_EXIT) { CloseMenu(); return; }
-    bool bike = VehClass(m.veh) == 5;
-    if (item == M_WHEELS && bike) { MenuMsg("Motos não trocam rodas."); return; }
-    int o = m.opt[item];
-    // already installed?
-    if (item >= M_ENGINE && item <= M_ARMOUR && c.t.lvl[item - M_ENGINE] >= o + 1) { MenuMsg("Já instalado."); return; }
-    if (item == M_NITRO && c.t.nitro >= kNitroShots[o]) { MenuMsg("O tanque já tem essa carga."); return; }
-    if (item == M_COLOR1 && o == c.c1) { MenuMsg("O carro já tem essa cor."); return; }
-    if (item == M_COLOR2 && o == c.c2) { MenuMsg("O carro já tem essa cor."); return; }
-    if (item == M_WHEELS && kWheels[o].model == c.t.wheel) { MenuMsg("Essas rodas já estão no carro."); return; }
-    int price = ItemPrice(item);
+    if (m.nItems == 0) return;
+    const Item& it = m.items[m.item];
+    int o = m.opt[m.item];
+    switch (it.kind) {   // already installed?
+    case K_UPG: if (c.t.lvl[it.arg] >= o + 1) { MenuMsg("Já instalado."); return; } break;
+    case K_NITRO: if (c.t.nitro >= kNitroShots[o]) { MenuMsg("O tanque já tem essa carga."); return; } break;
+    case K_KIT: if (c.t.kit[it.arg] == m.kitOpt[it.arg][o]) { MenuMsg("Já está no carro."); return; } break;
+    case K_COLOR1: if (o == c.c1) { MenuMsg("O carro já tem essa cor."); return; } break;
+    case K_COLOR2: if (o == c.c2) { MenuMsg("O carro já tem essa cor."); return; } break;
+    case K_WHEELS: if (kWheels[o].model == c.t.wheel) { MenuMsg("Essas rodas já estão no carro."); return; } break;
+    case K_NEON: if (o == c.t.neon) { MenuMsg("Já está no carro."); return; } break;
+    case K_HEIGHT: if (o == c.t.height) { MenuMsg("Já está nessa altura."); return; } break;
+    case K_SMOKE: if (o == c.t.smoke) { MenuMsg("Já está no carro."); return; } break;
+    case K_RIM: if (o == c.t.rim) { MenuMsg("Já está no carro."); return; } break;
+    }
+    // never charge for something that could not be put on the car
+    if (it.kind == K_WHEELS && kWheels[o].model >= 1000 && !Kit_SaWheel(kWheels[o].model - 1000)) {
+        MenuMsg("Peça indisponível.");
+        return;
+    }
+    if (it.kind == K_KIT && m.kitOpt[it.arg][o] >= 0 && !Kit_Set(m.veh, it.arg, m.kitOpt[it.arg][o])) {
+        MenuMsg("Não foi possível instalar essa peça.");
+        return;
+    }
+    int price = ItemPrice(it, o);
     if (Money() < price) { MenuMsg("Dinheiro insuficiente."); return; }
     AddMoney(-price);
-    switch (item) {
-    case M_NITRO: c.t.nitro = (uint8_t)kNitroShots[o]; break;
-    case M_COLOR1: c.c1 = (uint8_t)o; break;
-    case M_COLOR2: c.c2 = (uint8_t)o; break;
-    case M_WHEELS: c.t.wheel = kWheels[o].model; break;
-    default: c.t.lvl[item - M_ENGINE] = (uint8_t)(o + 1); ApplyHandling(c); break;
+    switch (it.kind) {
+    case K_UPG: c.t.lvl[it.arg] = (uint8_t)(o + 1); ApplyHandling(c); break;
+    case K_NITRO: c.t.nitro = (uint8_t)kNitroShots[o]; break;
+    case K_KIT: c.t.kit[it.arg] = (int8_t)m.kitOpt[it.arg][o]; break;
+    case K_COLOR1: c.c1 = (uint8_t)o; break;
+    case K_COLOR2: c.c2 = (uint8_t)o; break;
+    case K_WHEELS: c.t.wheel = kWheels[o].model; break;
+    case K_NEON: c.t.neon = (uint8_t)o; break;
+    case K_HEIGHT: c.t.height = (uint8_t)o; break;
+    case K_SMOKE: c.t.smoke = (uint8_t)o; break;
+    case K_RIM: c.t.rim = (uint8_t)o; break;
     }
-    MenuMsg("Comprado!");
-    Log("oficina: comprou item %d opcao %d por %d (dinheiro %d)", item, o, price, Money());
+    MenuMsg(price ? "Comprado!" : "Peça original de volta.");
+    Log("oficina: comprou tipo %d/%d opcao %d por %d (dinheiro %d)", it.kind, it.arg, o, price, Money());
 }
 
 // keyboard + gamepad with edge detection and auto-repeat
@@ -537,34 +707,34 @@ static bool GameFocused() {
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
     return pid == GetCurrentProcessId();
 }
-enum { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_N };
+enum { KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_N };
 static int g_injectQ[160], g_injectN;   // harness: queued menu keys, one per frame
 
 static void MenuInput() {
-    static bool prev[K_N];
-    static uint32_t held[K_N];
-    bool now[K_N] = {};
+    static bool prev[KEY_N];
+    static uint32_t held[KEY_N];
+    bool now[KEY_N] = {};
     if (GameFocused()) {
         auto k = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
-        now[K_UP] = k(VK_UP) || k('W');
-        now[K_DOWN] = k(VK_DOWN) || k('S');
-        now[K_LEFT] = k(VK_LEFT) || k('A');
-        now[K_RIGHT] = k(VK_RIGHT) || k('D');
-        now[K_OK] = k(VK_RETURN) || k(VK_SPACE);
-        now[K_BACK] = k(VK_BACK) || k('F');
+        now[KEY_UP] = k(VK_UP) || k('W');
+        now[KEY_DOWN] = k(VK_DOWN) || k('S');
+        now[KEY_LEFT] = k(VK_LEFT) || k('A');
+        now[KEY_RIGHT] = k(VK_RIGHT) || k('D');
+        now[KEY_OK] = k(VK_RETURN) || k(VK_SPACE);
+        now[KEY_BACK] = k(VK_BACK) || k('F');
         uintptr_t ns = kPad0;   // CPad::NewState (gamepad)
-        now[K_UP] |= Mem<int16_t>(ns + 0x10) != 0;
-        now[K_DOWN] |= Mem<int16_t>(ns + 0x12) != 0;
-        now[K_LEFT] |= Mem<int16_t>(ns + 0x14) != 0;
-        now[K_RIGHT] |= Mem<int16_t>(ns + 0x16) != 0;
-        now[K_OK] |= Mem<int16_t>(ns + 0x20) != 0;
-        now[K_BACK] |= Mem<int16_t>(ns + 0x1E) != 0;
+        now[KEY_UP] |= Mem<int16_t>(ns + 0x10) != 0;
+        now[KEY_DOWN] |= Mem<int16_t>(ns + 0x12) != 0;
+        now[KEY_LEFT] |= Mem<int16_t>(ns + 0x14) != 0;
+        now[KEY_RIGHT] |= Mem<int16_t>(ns + 0x16) != 0;
+        now[KEY_OK] |= Mem<int16_t>(ns + 0x20) != 0;
+        now[KEY_BACK] |= Mem<int16_t>(ns + 0x1E) != 0;
     }
     uint32_t t = GetTickCount();
-    bool hit[K_N] = {};
-    for (int i = 0; i < K_N; i++) {
+    bool hit[KEY_N] = {};
+    for (int i = 0; i < KEY_N; i++) {
         if (now[i] && !prev[i]) { hit[i] = true; held[i] = t + 380; }
-        else if (now[i] && i <= K_RIGHT && t > held[i]) { hit[i] = true; held[i] = t + 90; }
+        else if (now[i] && i <= KEY_RIGHT && t > held[i]) { hit[i] = true; held[i] = t + 90; }
         prev[i] = now[i];
     }
     if (g_injectN > 0) {
@@ -572,14 +742,28 @@ static void MenuInput() {
         memmove(g_injectQ, g_injectQ + 1, sizeof(int) * --g_injectN);
     }
     Menu& m = g_menu;
-    if (hit[K_UP]) m.item = (m.item + M_COUNT - 1) % M_COUNT;
-    if (hit[K_DOWN]) m.item = (m.item + 1) % M_COUNT;
-    int n = OptCount(m.item);
-    if (hit[K_LEFT]) m.opt[m.item] = (m.opt[m.item] + n - 1) % n;
-    if (hit[K_RIGHT]) m.opt[m.item] = (m.opt[m.item] + 1) % n;
-    if (hit[K_LEFT] || hit[K_RIGHT]) Preview();
-    if (hit[K_OK]) Buy();
-    else if (hit[K_BACK]) CloseMenu();
+    bool moved = false;
+    if (m.level == 0) {
+        if (hit[KEY_UP]) { m.catSel = (m.catSel + C_COUNT - 1) % C_COUNT; moved = true; }
+        if (hit[KEY_DOWN]) { m.catSel = (m.catSel + 1) % C_COUNT; moved = true; }
+        if (hit[KEY_OK]) {
+            if (m.catSel == C_EXIT) { CloseMenu(); return; }
+            m.cat = m.catSel;
+            BuildItems();
+            if (m.nItems == 0) { MenuMsg("Nada disponível para este veículo."); return; }
+            m.level = 1;
+            moved = true;
+        } else if (hit[KEY_BACK]) { CloseMenu(); return; }
+    } else {
+        if (hit[KEY_UP]) { m.item = (m.item + m.nItems - 1) % m.nItems; moved = true; }
+        if (hit[KEY_DOWN]) { m.item = (m.item + 1) % m.nItems; moved = true; }
+        int n = OptCount(m.items[m.item]);
+        if (hit[KEY_LEFT]) { m.opt[m.item] = (m.opt[m.item] + n - 1) % n; moved = true; }
+        if (hit[KEY_RIGHT]) { m.opt[m.item] = (m.opt[m.item] + 1) % n; moved = true; }
+        if (hit[KEY_OK]) { Buy(); moved = true; }
+        else if (hit[KEY_BACK]) { m.level = 0; moved = true; }
+    }
+    if (moved) { Preview(); ItemCamera(); }
 }
 
 static void MenuFrame() {
@@ -591,71 +775,109 @@ static void MenuFrame() {
     MenuInput();
 }
 
+static void ItemTexts(const Item& it, int o, const char*& label, char* val, char* st, size_t n) {
+    const Car& c = *g_menu.car;
+    switch (it.kind) {
+    case K_UPG:
+        label = kUpName[it.arg];
+        snprintf(val, n, "nível %d", o + 1);
+        snprintf(st, n, c.t.lvl[it.arg] ? "tem %d" : "original", c.t.lvl[it.arg]);
+        break;
+    case K_NITRO:
+        label = "Nitro";
+        snprintf(val, n, "%d cargas", kNitroShots[o]);
+        snprintf(st, n, "tem %d", c.t.nitro);
+        break;
+    case K_KIT: {
+        label = Kit_CatName(it.arg);
+        int p = g_menu.kitOpt[it.arg][o];
+        snprintf(val, n, "%s", p < 0 ? "Original" : Kit_PartName(it.arg, p));
+        snprintf(st, n, "%s", c.t.kit[it.arg] == p ? "no carro" : "");
+        break;
+    }
+    case K_COLOR1: case K_COLOR2:
+        label = it.kind == K_COLOR1 ? "Cor principal" : "Cor secundária";
+        snprintf(val, n, "cor %d", o);
+        break;
+    case K_WHEELS:
+        label = "Rodas";
+        snprintf(val, n, "%s", kWheels[o].name);
+        snprintf(st, n, "%s", kWheels[o].model == c.t.wheel ? "no carro" : "");
+        break;
+    case K_NEON:
+        label = "Neon";
+        snprintf(val, n, "%s", Look_ColourName(o));
+        snprintf(st, n, "%s", c.t.neon == o ? "no carro" : "");
+        break;
+    case K_SMOKE:
+        label = "Fumaça dos pneus";
+        snprintf(val, n, "%s", o ? Look_ColourName(o) : "Normal");
+        snprintf(st, n, "%s", c.t.smoke == o ? "no carro" : "");
+        break;
+    case K_RIM:
+        label = "Cor da roda";
+        snprintf(val, n, "%s", Look_RimName(o));
+        snprintf(st, n, "%s", c.t.rim == o ? "no carro" : "");
+        break;
+    case K_HEIGHT:
+        label = "Altura";
+        snprintf(val, n, "%s", Look_HeightName(o));
+        snprintf(st, n, "%s", c.t.height == o ? "no carro" : "");
+        break;
+    }
+}
+
 static void DrawMenu() {
     const Menu& m = g_menu;
-    const Car& c = *m.car;
     float W = ScreenW(), H = ScreenH();
     const float sc = 0.42f;
-    float x0 = W * 0.035f, x1 = W * 0.45f, y = H * 0.10f, lh = H * 0.045f;
-    float cLabel = x0 + W * 0.012f, cValue = x0 + W * 0.158f, cStatus = x0 + W * 0.270f, cPrice = x1 - W * 0.010f;
-    DrawBox(x0, y, x1, y + lh * (M_COUNT + 4.6f), CRGBA{0, 0, 0, 175});
+    float x0 = W * 0.035f, x1 = W * 0.585f, y = H * 0.10f, lh = H * 0.045f;
+    float cLabel = x0 + W * 0.012f, cValue = x0 + W * 0.245f, cStatus = x0 + W * 0.395f, cPrice = x1 - W * 0.010f;
+    int rows = m.level == 0 ? C_COUNT : m.nItems;
+    DrawBox(x0, y, x1, y + lh * (rows + 4.6f), CRGBA{0, 0, 0, 175});
     char b[160];
-    VaText(cLabel, y + lh * 0.3f, g_shops[m.shop].name, CRGBA{255, 200, 90, 255}, 0.55f, 0);
+    if (m.level == 0) VaText(cLabel, y + lh * 0.3f, g_shops[m.shop].name, CRGBA{255, 200, 90, 255}, 0.55f, 0);
+    else {
+        snprintf(b, sizeof b, "%s  >  %s", g_shops[m.shop].name, kCatLabel[m.cat]);
+        VaText(cLabel, y + lh * 0.3f, b, CRGBA{255, 200, 90, 255}, 0.50f, 0);
+    }
     y += lh * 1.3f;
     snprintf(b, sizeof b, "Dinheiro: $%d", Money());
     VaText(cLabel, y, b, CRGBA{120, 220, 120, 255}, sc, 0);
     y += lh * 1.2f;
-    bool bike = VehClass(m.veh) == 5;
-    for (int i = 0; i < M_COUNT; i++) {
-        bool sel = i == m.item;
+    for (int i = 0; i < rows; i++) {
+        bool sel = i == (m.level == 0 ? m.catSel : m.item);
         if (sel) DrawBox(x0 + W * 0.004f, y - lh * 0.15f, x1 - W * 0.004f, y + lh * 0.80f, CRGBA{255, 200, 90, 70});
         CRGBA col = sel ? CRGBA{255, 255, 255, 255} : CRGBA{195, 195, 195, 230};
         CRGBA dim = {150, 150, 150, 230};
-        const char* label = "";
-        char val[64] = "", st[64] = "";
-        int o = m.opt[i];
-        switch (i) {
-        case M_NITRO:
-            label = "Nitro";
-            snprintf(val, sizeof val, "%d cargas", kNitroShots[o]);
-            snprintf(st, sizeof st, "tem %d", c.t.nitro);
-            break;
-        case M_COLOR1: case M_COLOR2:
-            label = i == M_COLOR1 ? "Cor principal" : "Cor secundária";
-            snprintf(val, sizeof val, "cor %d", o);
-            break;
-        case M_WHEELS:
-            label = "Rodas";
-            snprintf(val, sizeof val, "%s", bike ? "só carros" : kWheels[o].name);
-            break;
-        case M_EXIT:
-            label = "Sair da oficina";
-            break;
-        default: {
-            int u = i - M_ENGINE;
-            label = kUpName[u];
-            snprintf(val, sizeof val, "nível %d", o + 1);
-            snprintf(st, sizeof st, c.t.lvl[u] ? "tem %d" : "original", c.t.lvl[u]);
-        }
-        }
-        VaText(cLabel, y, label, col, sc, 0);
-        if (val[0]) VaText(cValue, y, val, col, sc, 0);
-        if (st[0]) VaText(cStatus, y, st, dim, sc * 0.9f, 0);
-        if (i == M_COLOR1 || i == M_COLOR2) {
-            CRGBA sw = Mem<CRGBA>(kColours + o * 4); sw.a = 255;
-            DrawBox(cValue + W * 0.065f, y + lh * 0.05f, cValue + W * 0.095f, y + lh * 0.62f, sw);
-        }
-        if (i != M_EXIT) {
-            snprintf(b, sizeof b, "$%d", ItemPrice(i));
-            VaText(cPrice, y, b, col, sc, 2);
+        if (m.level == 0) {
+            VaText(cLabel, y, kCatLabel[i], col, sc, 0);
+        } else {
+            const Item& it = m.items[i];
+            int o = m.opt[i];
+            const char* label = "";
+            char val[64] = "", st[64] = "";
+            ItemTexts(it, o, label, val, st, sizeof val);
+            VaText(cLabel, y, label, col, sc, 0);
+            if (val[0]) VaText(cValue, y, val, col, sc, 0);
+            if (st[0]) VaText(cStatus, y, st, dim, sc * 0.9f, 0);
+            if (it.kind == K_COLOR1 || it.kind == K_COLOR2 || ((it.kind == K_NEON || it.kind == K_SMOKE || it.kind == K_RIM) && o > 0)) {
+                CRGBA sw = (it.kind == K_COLOR1 || it.kind == K_COLOR2) ? Mem<CRGBA>(kColours + o * 4)
+                         : it.kind == K_RIM ? Look_RimColour(o) : Look_Colour(o);
+                sw.a = 255;
+                DrawBox(cValue + W * 0.112f, y + lh * 0.05f, cValue + W * 0.140f, y + lh * 0.62f, sw);
+            }
+            int price = ItemPrice(it, o);
+            if (price && strcmp(st, "no carro")) { snprintf(b, sizeof b, "$%d", price); VaText(cPrice, y, b, col, sc, 2); }
         }
         y += lh;
     }
     y += lh * 0.3f;
     if (GetTickCount() < m.msgUntil) VaText(cLabel, y, m.msg, CRGBA{255, 220, 120, 255}, sc, 0);
     y += lh * 0.9f;
-    VaText(cLabel, y, "Cima/Baixo: item   Esq/Dir: opção   Enter: comprar   Backspace: sair",
-           CRGBA{170, 170, 170, 230}, 0.33f, 0);
+    VaText(cLabel, y, m.level == 0 ? "Cima/Baixo: categoria   Enter: abrir   Backspace: sair"
+                                   : "Cima/Baixo: item   Esq/Dir: opção   Enter: comprar   Backspace: voltar",
+           CRGBA{170, 170, 170, 230}, 0.30f, 0);
 }
 
 // ---------------------------------------------------------------- shops: markers, blips, entering
@@ -707,7 +929,7 @@ static void WriteSidecar(int slot) {
     SidecarPath(slot, path, sizeof path);
     FILE* f = fopen(path, "w");
     if (!f) { Log("tuning: nao consegui gravar %s", path); return; }
-    fprintf(f, "VICEANDREAS-TUNING 1\n");
+    fprintf(f, "VICEANDREAS-TUNING 2\n");
     int n = 0;
     for (auto& c : g_cars) {
         if (!c.used || !HasTuning(c.t)) continue;
@@ -715,8 +937,10 @@ static void WriteSidecar(int slot) {
             c.pos = EntPos(c.veh);
             if (!MenuOwns(&c)) { c.c1 = Fld<uint8_t>(c.veh, O::Color1); c.c2 = Fld<uint8_t>(c.veh, O::Color2); }
         }
-        fprintf(f, "car %d %d %d %.2f %.2f %.2f %d %d %d %d %d %d %d\n", c.model, c.c1, c.c2, c.pos.x, c.pos.y,
+        fprintf(f, "car %d %d %d %.2f %.2f %.2f %d %d %d %d %d %d %d kit", c.model, c.c1, c.c2, c.pos.x, c.pos.y,
                 c.pos.z, c.t.lvl[0], c.t.lvl[1], c.t.lvl[2], c.t.lvl[3], c.t.lvl[4], c.t.nitro, c.t.wheel);
+        for (int k = 0; k < KIT_CATS; k++) fprintf(f, " %d", c.t.kit[k]);
+        fprintf(f, " look %d %d %d %d\n", c.t.neon, c.t.height, c.t.smoke, c.t.rim);
         n++;
     }
     fclose(f);
@@ -724,12 +948,20 @@ static void WriteSidecar(int slot) {
 }
 
 static void ReadSidecar(int slot) {
-    for (auto& c : g_cars) { if (c.used) ReleaseHandling(c, false); c.used = false; c.veh = nullptr; }
+    // the game has deleted every vehicle already: forget their atomics, frames and slots
+    Kit_ForgetAll();
+    Look_ForgetAll();
+    if (g_menu.open) { g_menu.open = false; SetControls(false); }
+    for (auto& c : g_cars) {
+        if (c.used) ReleaseHandling(c, false);
+        c.used = false; c.veh = nullptr;
+        memset(c.wheelAtomics, 0, sizeof c.wheelAtomics);
+    }
     char path[MAX_PATH];
     SidecarPath(slot, path, sizeof path);
     FILE* f = fopen(path, "r");
     if (!f) { Log("tuning: sem arquivo de tuning para o slot %d", slot + 1); return; }
-    char line[256];
+    char line[512];
     int n = 0;
     while (fgets(line, sizeof line, f)) {
         int model, c1, c2, l[5], nitro, wheel;
@@ -751,6 +983,14 @@ static void ReadSidecar(int slot) {
                 c->t.kit[k] = (int8_t)(v < -1 || v >= Kit_NumParts(k) ? -1 : v);
                 kit += used;
             }
+        }
+        const char* look = strstr(line, " look");
+        int ne = 0, he = 0, sm = 0, ri = 0;
+        if (look && sscanf(look + 5, "%d %d %d %d", &ne, &he, &sm, &ri) >= 3) {
+            c->t.rim = (uint8_t)(ri > 0 && ri < LOOK_RIMS ? ri : 0);
+            c->t.neon = (uint8_t)(ne > 0 && ne < LOOK_COLOURS ? ne : 0);
+            c->t.height = (uint8_t)(he > 0 && he < LOOK_HEIGHTS ? he : 0);
+            c->t.smoke = (uint8_t)(sm > 0 && sm < LOOK_COLOURS ? sm : 0);
         }
         n++;
     }
@@ -811,11 +1051,24 @@ void Tuning_Init() {
         g_cfg.nitroEnabled ? "sim" : "nao");
 }
 
+static void LooksFrame() {
+    void* pv = PlayerVehicle();
+    for (auto& c : g_cars) {
+        if (!c.used || !c.veh) continue;
+        const Tune& t = ShownTune(c);
+        if (t.height) Look_Height(c.veh, t.height);
+        if (t.neon) Look_Neon(c.veh, t.neon);
+        if (t.smoke && c.veh == pv) Look_Smoke(c.veh, t.smoke);
+        Look_Rim(c.veh, t.rim);
+    }
+}
+
 void Tuning_Frame() {
     if (!g_ok || GamePaused()) return;
     Blips(true);
     TrackCars();
     Kit_Frame();
+    LooksFrame();
     if (g_menu.open) { MenuFrame(); return; }
     ShopsFrame();
     if (g_cfg.nitroEnabled) NitroFrame(PlayerVehicle());
@@ -884,11 +1137,12 @@ void Tuning_HarnessTest(const char* args) {
     } else if (!strcmp(sub, "key")) {              // tune key up|down|left|right|ok|back
         char kn[16] = {0}; int times = 1;
         sscanf(rest, "%15s %d", kn, &times);
-        static const char* names[K_N] = {"up", "down", "left", "right", "ok", "back"};
-        for (int i = 0; i < K_N; i++)
+        static const char* names[KEY_N] = {"up", "down", "left", "right", "ok", "back"};
+        for (int i = 0; i < KEY_N; i++)
             if (!strcmp(kn, names[i])) for (int t = 0; t < times && g_injectN < 160; t++) g_injectQ[g_injectN++] = i;
-    } else if (!strcmp(sub, "open") && v) {
-        OpenMenu(0, v);
+    } else if (!strcmp(sub, "open") && v) {        // tune open [shop]
+        int i = 0; sscanf(rest, "%d", &i);
+        OpenMenu(i >= 0 && i < kNumShops ? i : 0, v);
     } else if (!strcmp(sub, "cam")) {              // tune cam x y z tx ty tz
         float c[6] = {0};
         if (sscanf(rest, "%f %f %f %f %f %f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5]) == 6) {
@@ -905,6 +1159,7 @@ void Tuning_HarnessTest(const char* args) {
         if (c) {
             SetWheels(*c, -1);
             for (int k = 0; k < KIT_CATS; k++) Kit_Set(v, k, -1);
+            Look_Release(v);
             ReleaseHandling(*c, true);
             c->veh = nullptr;
         }
@@ -919,19 +1174,43 @@ void Tuning_HarnessTest(const char* args) {
         Log("tune kit %d %d: %s", cat, part, ok ? "ok" : "nao encaixa neste carro");
     } else if (!strcmp(sub, "kitlog") && v) {
         Kit_Log(v);
-    } else if (!strcmp(sub, "look") && v) {        // tune look tras|frente|lado|cima|tras_perto [dist]
+    } else if (!strcmp(sub, "camlog")) {
+        g_camLog = !g_camLog;
+    } else if (!strcmp(sub, "look") && v) {        // tune look tras|frente|lado|cima|atras|dfrente|dtras|rodas [dist]
         char vw[16] = "tras"; float dist = 5.5f;
         sscanf(rest, "%15s %f", vw, &dist);
-        CVector f = Fld<CVector>(v, O::Fwd), r = Fld<CVector>(v, O::Right), p = EntPos(v);
-        float a = -0.75f, b = 0.55f, h = 0.45f;      // camera = p + f*a*d + r*b*d + up*h*d
+        float a = -0.75f, b = 0.55f, h = 0.45f, tz = 0.3f;
         if (!strcmp(vw, "frente")) { a = 0.75f; b = 0.55f; }
         else if (!strcmp(vw, "lado")) { a = 0.0f; b = 1.0f; h = 0.12f; }
         else if (!strcmp(vw, "cima")) { a = -0.25f; b = 0.05f; h = 1.0f; }
         else if (!strcmp(vw, "atras")) { a = -1.0f; b = 0.0f; h = 0.25f; }
-        CVector cam = {p.x + (f.x * a + r.x * b) * dist, p.y + (f.y * a + r.y * b) * dist, p.z + h * dist};
-        CVector up = {0, 0, 0}, tg = {p.x, p.y, p.z + 0.3f};
-        CallT(kCamFixed, reinterpret_cast<void*>(kCamera), (const CVector*)&cam, (const CVector*)&up);
-        CallT(kCamTakeNoEnt, reinterpret_cast<void*>(kCamera), (const CVector*)&tg, (short)2, 1);
+        else if (!strcmp(vw, "dfrente")) { a = 0.85f; b = 0.42f; h = 0.06f; tz = -0.15f; }
+        else if (!strcmp(vw, "dtras")) { a = -0.85f; b = 0.42f; h = 0.06f; tz = -0.15f; }
+        else if (!strcmp(vw, "rodas")) { a = 0.2f; b = 1.0f; h = 0.03f; tz = -0.2f; }
+        LookAtCar(v, a, b, h, dist, tz);
+    } else if (!strcmp(sub, "vis") && v) {          // tune vis neon altura fumaca
+        int ne = 0, he = 0, sm = 0, ri = 0;
+        sscanf(rest, "%d %d %d %d", &ne, &he, &sm, &ri);
+        Car* c = FindCar(v); if (!c) c = NewCar(v);
+        if (!c) return;
+        c->t.neon = (uint8_t)(ne >= 0 && ne < LOOK_COLOURS ? ne : 0);
+        c->t.height = (uint8_t)(he >= 0 && he < LOOK_HEIGHTS ? he : 0);
+        c->t.smoke = (uint8_t)(sm >= 0 && sm < LOOK_COLOURS ? sm : 0);
+        c->t.rim = (uint8_t)(ri >= 0 && ri < LOOK_RIMS ? ri : 0);
+        Log("tune vis: neon %d altura %d fumaca %d roda %d", c->t.neon, c->t.height, c->t.smoke, c->t.rim);
+    } else if (!strcmp(sub, "susp") && v) {         // suspension state of the current car
+        Car* c = FindCar(v);
+        float* r = &Fld<float>(v, 0x484); float* ls = &Fld<float>(v, 0x510); float* ll = &Fld<float>(v, 0x520);
+        Log("tune susp: z %.3f s %.3f %.3f %.3f %.3f  Ls %.3f %.3f %.3f %.3f  Ll %.3f %.3f %.3f %.3f  altura %d",
+            EntPos(v).z, r[0], r[1], r[2], r[3], ls[0], ls[1], ls[2], ls[3], ll[0], ll[1], ll[2], ll[3],
+            c ? c->t.height : -1);
+        void* mi = Mem<void*>(0x92D4C8 + Fld<int16_t>(v, O::ModelIndex) * 4);
+        void* col = mi ? Fld<void*>(mi, 0x1C) : nullptr;
+        if (col) {
+            uint8_t* ln = Fld<uint8_t*>(col, 0x38);
+            Log("tune susp: %d linhas, roda 0 p0.z %.3f p1.z %.3f, wheelpos %.3f", Fld<int8_t>(col, 0x2E),
+                ln ? Fld<float>(ln, 8) : 0.0f, ln ? Fld<float>(ln, 0x18) : 0.0f, Fld<float>(v, 0x4E0));
+        }
     } else if (!strcmp(sub, "kitdbg")) {
         void Kit_Debug(); Kit_Debug();
     } else if (!strcmp(sub, "list")) {

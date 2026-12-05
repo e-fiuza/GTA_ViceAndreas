@@ -48,7 +48,7 @@ def vehicle_defs():
         if sect != 'cars':
             continue
         f = [x.strip() for x in line.split(',')]
-        d = dict(id=int(f[0]), model=f[1].lower(), txd=f[2].lower(), type=f[3].lower(), cls=f[7].lower())
+        d = dict(id=int(f[0]), model=f[1].lower(), txd=f[2].lower(), type=f[3].lower(), handling=f[4].upper(), cls=f[7].lower())
         if d['type'] in ('car', 'bike') and len(f) >= 13:
             d['wheel'] = int(f[11]); d['wscale'] = float(f[12])
         out[d['id']] = d
@@ -138,6 +138,25 @@ class Car:
         return str(nv)
 
 
+def handling_lower_limits():
+    """handling id -> suspension lower limit (column ab) from the active handling.cfg."""
+    path = os.path.join(GAME, 'modloader', '80s_Atmosphere_Veiculos', 'data', 'handling.cfg')
+    if not os.path.exists(path):
+        path = os.path.join(GAME, 'data', 'handling.cfg')
+    out = {}
+    for line in open(path, encoding='latin1'):
+        f = line.split(';')[0].split()
+        if len(f) >= 30 and f[0][0].isalpha() and f[0] not in ('!', '$', '%'):
+            try:
+                out[f[0].upper()] = float(f[27])
+            except ValueError:
+                pass
+    return out
+
+
+_LOWER = None
+
+
 def eligible_cars():
     defs = vehicle_defs()
     return [d for d in defs.values() if d['type'] == 'car' and d['model'] not in EXCLUDED]
@@ -145,4 +164,9 @@ def eligible_cars():
 
 def load_car(res, d):
     data, path = res.read(d['model'] + '.dff')
-    return Car(d['model'], data, d.get('wscale', 0.7)), path
+    global _LOWER
+    if _LOWER is None:
+        _LOWER = handling_lower_limits()
+    car = Car(d['model'], data, d.get('wscale', 0.7))
+    car.susp_lower = _LOWER.get(d.get('handling', ''), -0.15)
+    return car, path

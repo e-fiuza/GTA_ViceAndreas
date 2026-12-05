@@ -183,12 +183,17 @@ def _read_geometry(b, o, s):
             else:
                 out.append(out[i])
         g.materials = out
-    # Tristrip geometry with no triangle list: rebuild from BinMesh
-    if ntri == 0:
-        ext = find(b, o, o + s, ID_EXT)
-        bm = ext and find(b, ext[0], ext[0] + ext[1], ID_BINMESH)
-        if bm:
-            g.tris = _tris_from_binmesh(b, bm[0])
+    # The game draws from the BinMesh (material split) when there is one: some
+    # exporters leave every triangle of the plain list on material 0.
+    ext = find(b, o, o + s, ID_EXT)
+    bm = ext and find(b, ext[0], ext[0] + ext[1], ID_BINMESH)
+    if bm:
+        try:
+            t = _tris_from_binmesh(b, bm[0])
+        except (OverflowError, struct.error):
+            t = None
+        if t is not None and len(t) and t[:, :3].max() < len(g.verts) and t[:, 3].max() < max(len(g.materials), 1):
+            g.tris = t
     return g
 
 

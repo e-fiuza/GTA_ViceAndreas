@@ -181,7 +181,7 @@ void Tuning_Init();
 void Tuning_Frame();
 void Tuning_Draw();
 // body kit parts (bodykit.cpp)
-constexpr int KIT_CATS = 3;      // aerofolio, capo, teto
+constexpr int KIT_CATS = 7;      // aerofolio, capo, teto, parachoque_d, parachoque_t, saias, vidro
 const char* Kit_CatName(int cat);
 int  Kit_NumParts(int cat);
 const char* Kit_PartName(int cat, int part);
@@ -190,8 +190,28 @@ bool Kit_Fits(void* veh, int cat, int part);
 int  Kit_Count(void* veh, int cat);
 bool Kit_Set(void* veh, int cat, int part);     // part -1 = remove
 void Kit_Forget(void* veh);
+void Kit_ForgetAll();
 void Kit_Frame();
 void Kit_Log(void* veh);
+constexpr int KIT_SA_WHEELS = 17;
+const char* Kit_SaWheelName(int i);
+void* Kit_SaWheel(int i);        // library atomic (clone it), null if missing
+// neon, ride height, tyre smoke (looks.cpp)
+constexpr int LOOK_COLOURS = 9;   // 0 = off
+constexpr int LOOK_HEIGHTS = 4;   // 0 = stock
+const char* Look_ColourName(int i);
+CRGBA Look_Colour(int i);
+const char* Look_HeightName(int i);
+void Look_Neon(void* veh, int colour);
+void Look_Height(void* veh, int level);     // call every frame while the car is lowered
+void Look_Smoke(void* veh, int colour);
+constexpr int LOOK_RIMS = 9;      // 0 = original
+const char* Look_RimName(int i);
+CRGBA Look_RimColour(int i);
+void Look_Rim(void* veh, int colour);
+void Look_Forget(void* veh);      // vehicle deleted
+void Look_ForgetAll();            // save loaded: all vehicles deleted
+void Look_Release(void* veh);     // live vehicle no longer ours: undo the rim wrap, free its slots
 
 // ---------------------------------------------------------------- pool iteration
 struct VCPool { uint8_t* objects; uint8_t* byteMap; int size; int firstFree; };
