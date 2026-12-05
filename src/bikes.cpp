@@ -13,8 +13,13 @@ static constexpr uintptr_t kFcomp = 0x614BC0;      // D8 1D <ptr 0x6D7950>
 
 static void THISCALL hk_VehicleDamage(void* bike) {
     void* drv = Fld<void*>(bike, O::Driver);
-    g_threshold = (drv && drv == PlayerPed()) ? g_cfg.bikeKnockOff : 75.0f;
+    bool player = drv && drv == PlayerPed();
+    g_threshold = player ? g_cfg.bikeKnockOff : 75.0f;
+    float impulse = Fld<float>(bike, 0x104);          // CPhysical::m_fDamageImpulse
     CallT(g_prevVehicleDamage, bike);
+    if (player && g_cfg.harness && impulse > 5.0f)
+        Log("moto: impacto %.0f, jogador %s", impulse,
+            Fld<void*>(bike, O::Driver) == drv ? "continua na moto" : "caiu");
 }
 
 void Bikes_Init() {

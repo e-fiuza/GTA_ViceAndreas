@@ -18,6 +18,7 @@ static void CDECL_ hk_GameProcess() {
     if (!PlayerPed()) return;
     if (g_cfg.harness) Harness_Frame();
     if (g_cfg.stealthEnabled) Stealth_Frame();
+    Reactions_Frame();
 }
 
 static void DrawDebug() {
@@ -73,6 +74,7 @@ static void Init() {
     if (g_cfg.harness) AutoLoad_Init(g_cfg.autoLoadSlot);
     if (g_cfg.bikeEnabled) Bikes_Init();
     if (g_cfg.stealthEnabled) Stealth_Init();
+    Reactions_Init();
     g_ready = true;
     Log("pronto");
 }

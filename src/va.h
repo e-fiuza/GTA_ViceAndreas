@@ -138,6 +138,14 @@ struct Config {
     // [Stealth]
     bool  stealthEnabled = true;
     float stealthRange = 1.6f;
+    // [Reactions]
+    bool  reactAim = true;
+    int   reactAimMs = 700;
+    int   reactHelpers = 3;
+    bool  armPeds = true;
+    int   armGangChance = 45;
+    int   armCriminalChance = 50;
+    int   armCivilianChance = 6;
 };
 extern Config g_cfg;
 extern char g_modDir[MAX_PATH];
@@ -159,6 +167,8 @@ void Bikes_Init();
 void Stealth_Init();
 void Stealth_Frame();
 void Stealth_Draw();
+void Reactions_Init();
+void Reactions_Frame();
 
 // ---------------------------------------------------------------- pool iteration
 struct VCPool { uint8_t* objects; uint8_t* byteMap; int size; int firstFree; };

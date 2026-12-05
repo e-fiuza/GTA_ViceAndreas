@@ -119,6 +119,13 @@ void LoadConfig() {
     c.bikeKnockOff   = IniFloat(ini, "Motos", "ImpactoParaCair", c.bikeKnockOff);
     c.stealthEnabled = IniBool(ini, "StealthKill", "Ativado", c.stealthEnabled);
     c.stealthRange   = IniFloat(ini, "StealthKill", "Alcance", c.stealthRange);
+    c.reactAim       = IniBool(ini, "Reacoes", "GangueReageAMira", c.reactAim);
+    c.reactAimMs     = GetPrivateProfileIntA("Reacoes", "TempoMiraMs", c.reactAimMs, ini);
+    c.reactHelpers   = GetPrivateProfileIntA("Reacoes", "ParceirosQueAjudam", c.reactHelpers, ini);
+    c.armPeds        = IniBool(ini, "Reacoes", "PedsArmados", c.armPeds);
+    c.armGangChance  = GetPrivateProfileIntA("Reacoes", "ChanceArmaGangue", c.armGangChance, ini);
+    c.armCriminalChance = GetPrivateProfileIntA("Reacoes", "ChanceArmaCriminoso", c.armCriminalChance, ini);
+    c.armCivilianChance = GetPrivateProfileIntA("Reacoes", "ChanceArmaCivilDurao", c.armCivilianChance, ini);
     Log("config: harness=%d moto=%d(%.0f) stealth=%d(%.2f)", c.harness, c.bikeEnabled,
         c.bikeKnockOff, c.stealthEnabled, c.stealthRange);
 }

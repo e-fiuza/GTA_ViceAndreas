@@ -20,5 +20,6 @@ if (-not $NoInstall) {
     Copy-Item $dll $dst -Force
     $ini = Join-Path $dst 'ViceAndreas.ini'
     if (-not (Test-Path $ini)) { Copy-Item (Join-Path $root 'dist\ViceAndreas.ini') $ini }
+    Copy-Item (Join-Path $root 'dist\data') $dst -Recurse -Force   # data overrides (pedstats.dat)
     Write-Host "instalado em $dst"
 }
