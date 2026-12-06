@@ -22,10 +22,11 @@ sys.path[:0] = [HERE, os.path.join(HERE, '..', 'kit')]
 import ifp  # noqa: E402
 import img  # noqa: E402
 
-GAME = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
-SA = os.path.normpath(os.path.join(GAME, '..', 'Grand Theft Auto San Andreas'))
-OUT = os.path.join(GAME, 'modloader', 'ViceAndreas', 'va_anims.vaifp')
-ROOT_OUT = os.path.join(GAME, 'modloader', 'ViceAndreas', 'va_anims_root.txt')
+GAME = os.environ.get('VA_JOGO') or os.path.normpath(os.path.join(HERE, '..', '..', '..'))
+SA = os.environ.get('VA_SA') or os.path.normpath(os.path.join(GAME, '..', 'Grand Theft Auto San Andreas'))
+MOD = os.environ.get('VA_MOD') or os.path.join(GAME, 'modloader', 'ViceAndreas')
+OUT = os.path.join(MOD, 'va_anims.vaifp')
+ROOT_OUT = os.path.join(MOD, 'va_anims_root.txt')
 BLOCK = 'vaswim'
 
 SWIM = ['Swim_Tread', 'Swim_Breast', 'SWIM_crawl', 'Swim_Dive_Under', 'Swim_Under', 'Swim_Glide', 'Swim_jumpout']

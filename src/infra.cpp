@@ -126,6 +126,8 @@ void LoadConfig() {
     c.harness        = IniBool(ini, "Debug", "Harness", c.harness);
     c.showDebug      = IniBool(ini, "Debug", "MostrarInfo", c.showDebug);
     c.autoLoadSlot   = GetPrivateProfileIntA("Debug", "AutoCarregarSlot", 0, ini);
+    c.pedDensity     = IniFloat(ini, "Ruas", "DensidadePedestres", c.pedDensity);
+    c.carDensity     = IniFloat(ini, "Ruas", "DensidadeCarros", c.carDensity);
     c.bikeEnabled    = IniBool(ini, "Motos", "Ativado", c.bikeEnabled);
     c.bikeKnockOff   = IniFloat(ini, "Motos", "ImpactoParaCair", c.bikeKnockOff);
     c.stealthEnabled = IniBool(ini, "StealthKill", "Ativado", c.stealthEnabled);

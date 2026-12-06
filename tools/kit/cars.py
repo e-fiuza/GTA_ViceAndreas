@@ -6,8 +6,10 @@ import rw
 from img import Img
 from geom import transform
 
-GAME = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
-SA = os.path.normpath(os.path.join(GAME, '..', 'Grand Theft Auto San Andreas'))
+# VA_JOGO / VA_SA come from the release launcher (gerar_extras.py); defaults = development layout.
+GAME = os.environ.get('VA_JOGO') or os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
+SA = os.environ.get('VA_SA') or os.path.normpath(os.path.join(GAME, '..', 'Grand Theft Auto San Andreas'))
+MOD = os.environ.get('VA_MOD') or os.path.join(GAME, 'modloader', 'ViceAndreas')   # where the mod's files go
 
 # Cars that never get body parts (emergency, service, big, RC, helis, special).
 EXCLUDED = set('''firetruk trash linerun ambulan fbicar mrwhoop hunter police enforcer securica bus
@@ -20,6 +22,8 @@ def _modloader_priority():
     pri, ignored_files = {}, set()
     ini = os.path.join(GAME, 'modloader', 'modloader.ini')
     sect = None
+    if not os.path.exists(ini):
+        return pri, ignored_files
     for line in open(ini, encoding='latin1'):
         line = line.split(';')[0].strip()
         if line.startswith('['):
@@ -35,7 +39,7 @@ def _modloader_priority():
 
 def vehicle_defs():
     """id -> dict(model, txd, type, cls, wheel, wscale) from the active default.ide."""
-    ide = os.path.join(GAME, 'modloader', '80s_Atmosphere_Veiculos', 'data', 'default.ide')
+    ide = active_data_file('default.ide')
     out = {}
     sect = None
     for line in open(ide, encoding='latin1'):
@@ -53,6 +57,23 @@ def vehicle_defs():
             d['wheel'] = int(f[11]); d['wscale'] = float(f[12])
         out[d['id']] = d
     return out
+
+
+def active_data_file(name):
+    """The copy of data/<name> the game loads: the highest-priority Mod Loader mod's, else the game's own."""
+    pri, ignored = _modloader_priority()
+    best = None
+    root = os.path.join(GAME, 'modloader')
+    if os.path.isdir(root) and name.lower() not in ignored:
+        for mod in os.listdir(root):
+            p = os.path.join(root, mod)
+            pr = pri.get(mod.lower(), 50)
+            if not os.path.isdir(p) or mod.startswith('.') or pr <= 0:
+                continue
+            for f in glob.glob(os.path.join(p, '**', name), recursive=True):
+                if best is None or pr > best[0]:
+                    best = (pr, f)
+    return best[1] if best else os.path.join(GAME, 'data', name)
 
 
 class FileResolver:
@@ -140,9 +161,7 @@ class Car:
 
 def handling_lower_limits():
     """handling id -> suspension lower limit (column ab) from the active handling.cfg."""
-    path = os.path.join(GAME, 'modloader', '80s_Atmosphere_Veiculos', 'data', 'handling.cfg')
-    if not os.path.exists(path):
-        path = os.path.join(GAME, 'data', 'handling.cfg')
+    path = active_data_file('handling.cfg')
     out = {}
     for line in open(path, encoding='latin1'):
         f = line.split(';')[0].split()

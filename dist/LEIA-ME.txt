@@ -1,0 +1,70 @@
+VICE ANDREAS - mecanicas do GTA San Andreas no GTA Vice City
+=============================================================
+
+O QUE O MOD FAZ
+  - Natacao: o Tommy nada em vez de morrer na agua. Boiar, nado de peito, crawl,
+    mergulho com barra de folego, sair do carro que afunda.
+  - Escalada: subir em cais e bordas saindo da agua, e pular muros em terra.
+  - Oficinas de tuning (icone proprio no radar) em Washington Beach e Starfish
+    Island: motor, freios, pneus, suspensao, blindagem, nitro, pintura, rodas do SA,
+    pecas de lataria (aerofolio, capo, teto, para-choques, saias), vidro fume, neon,
+    altura, fumaca dos pneus e cor da roda. Fica salvo junto com o seu save.
+  - Nitro (botao de tiro dentro do carro).
+  - Ruas mais movimentadas (mais pedestres e carros).
+  - O Tommy so cai da moto em batidas fortes.
+  - Stealth kill com faca (agachado, por tras, botao de tiro).
+  - Gangues reagem quando voce aponta uma arma para elas; criminosos e gangues
+    andam armados.
+  Tudo pode ser ligado/desligado e ajustado em modloader\ViceAndreas\ViceAndreas.ini.
+  Os textos do jogo do mod estao em portugues.
+
+REQUISITOS
+  - GTA Vice City para PC na versao 1.0. A versao da Steam/Rockstar Launcher
+    precisa de um "downgrader" para 1.0. Em outra versao o mod se desliga sozinho
+    (veja modloader\ViceAndreas\ViceAndreas.log).
+  - Ultimate ASI Loader.
+  - Mod Loader (pasta "modloader" no jogo).
+  - Para nadar/escalar e para as pecas, rodas do SA e vidro fume (opcional):
+    GTA San Andreas para PC instalado + Python 3. Veja "EXTRAS" abaixo.
+
+INSTALAR
+  1. Copie a pasta "modloader" deste pacote para a pasta do Vice City
+     (junte com a sua pasta modloader existente).
+  2. (Opcional) Gere os extras - veja abaixo.
+  3. Jogue.
+
+EXTRAS (nadar, escalar, pecas, rodas do SA, vidro fume)
+  O mod nao traz nenhum arquivo da Rockstar. Esses recursos sao criados no seu PC
+  a partir do SEU GTA San Andreas e dos carros do SEU Vice City:
+  1. Instale o Python 3 (python.org) marcando "Add python.exe to PATH".
+  2. De dois cliques em modloader\ViceAndreas\ferramentas\gerar_extras.bat.
+  3. Se ele nao achar o San Andreas, cole a pasta dele quando pedir.
+     Se faltarem as bibliotecas numpy/pillow, ele pergunta se pode instalar.
+  Leva alguns minutos. Se depois voce trocar os carros por outro mod de veiculos,
+  rode de novo para as pecas encaixarem nos carros novos.
+  Sem os extras o resto do mod funciona normalmente (e o Tommy afoga como no VC).
+
+LIGAR / DESLIGAR
+  - Desligar tudo: abra modloader\modloader.ini e, embaixo de
+    [Profiles.Default.IgnoreMods], acrescente uma linha:   ViceAndreas
+    Para religar, apague essa linha.
+  - Ou: ViceAndreas.ini -> [Geral] Ativado = 0.
+  - Desligar so uma parte: cada secao do ViceAndreas.ini tem o seu "Ativado".
+
+SAVES
+  O arquivo de save do jogo (GTAVCsfN.b) continua normal. Os upgrades das oficinas
+  ficam num arquivo ao lado (GTAVCsfN.va). Se voce tirar o mod, os saves continuam
+  funcionando (so os upgrades deixam de aparecer).
+
+CONTROLES
+  Nadar: andar = nadar; correr (ou Shift) = crawl; pular = mergulhar.
+         Debaixo d'agua a direcao segue a camera; pular sobe; soltar tudo = boiar.
+  Escalar: pular de frente para uma borda/muro (0,5 a 2,7 m; saindo da agua ate 3 m).
+  Oficina: entre no marcador com um carro ou moto.
+  Nitro: botao de tiro dentro do carro (tecla extra opcional no ini).
+
+PROBLEMAS
+  Veja modloader\ViceAndreas\ViceAndreas.log - ele diz o que ligou e o que nao.
+
+Mod de fas, sem ligacao com a Rockstar Games ou a Take-Two.
+Codigo-fonte e licenca (MIT): veja LICENSE e o repositorio do projeto.

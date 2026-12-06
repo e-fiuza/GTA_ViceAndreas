@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#define VA_VERSION "0.5.0"
 #define THISCALL __attribute__((thiscall))
 #define CDECL_   __attribute__((cdecl))
 
@@ -133,6 +134,9 @@ struct Config {
     bool  harness = false;
     bool  showDebug = false;
     int   autoLoadSlot = 0;
+    // [Ruas] street density multipliers (game clamps 0.5-3.0; vanilla 0.6); 0 = leave the game's value
+    float pedDensity = 1.6f;
+    float carDensity = 1.8f;
     // [Bikes]
     bool  bikeEnabled = true;
     float bikeKnockOff = 175.0f;

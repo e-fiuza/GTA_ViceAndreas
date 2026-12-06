@@ -758,8 +758,16 @@ static void MenuInput() {
         if (hit[KEY_UP]) { m.item = (m.item + m.nItems - 1) % m.nItems; moved = true; }
         if (hit[KEY_DOWN]) { m.item = (m.item + 1) % m.nItems; moved = true; }
         int n = OptCount(m.items[m.item]);
-        if (hit[KEY_LEFT]) { m.opt[m.item] = (m.opt[m.item] + n - 1) % n; moved = true; }
-        if (hit[KEY_RIGHT]) { m.opt[m.item] = (m.opt[m.item] + 1) % n; moved = true; }
+        int step = hit[KEY_LEFT] ? n - 1 : hit[KEY_RIGHT] ? 1 : 0;
+        if (step) {
+            int& o = m.opt[m.item];
+            o = (o + step) % n;
+            // SA wheels exist only after gerar_extras: skip them while their file is missing
+            for (int guard = 0; guard < n && m.items[m.item].kind == K_WHEELS && kWheels[o].model >= 1000 &&
+                                !Kit_SaWheel(kWheels[o].model - 1000); guard++)
+                o = (o + step) % n;
+            moved = true;
+        }
         if (hit[KEY_OK]) { Buy(); moved = true; }
         else if (hit[KEY_BACK]) { m.level = 0; moved = true; }
     }

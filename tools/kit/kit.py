@@ -16,7 +16,7 @@ import numpy as np
 import rw, cars, fit, preview, geom, gen
 from img import Img
 
-OUT = os.path.join(cars.GAME, 'modloader', 'ViceAndreas', 'pecas')
+OUT = os.path.join(cars.MOD, 'pecas')
 PREV = os.path.join(cars.GAME, 'ViceAndreas_src', 'kit_previas')
 
 # category -> list of (SA part name, display name)
@@ -160,7 +160,8 @@ def main():
     ap.add_argument('--no-previews', action='store_true')
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
-    os.makedirs(PREV, exist_ok=True)
+    if not a.no_previews:
+        os.makedirs(PREV, exist_ok=True)
     sa = Img(os.path.join(cars.SA, 'models', 'gta3.img'))
     clump, parts, used_tex = convert_parts(sa)
     open(os.path.join(OUT, 'pecas_sa.vadff'), 'wb').write(rw.write_dff(clump))
@@ -251,12 +252,13 @@ def main():
             write_generated(car, gparts)
         print(f"{d['model']:10s} {n_ok:2d} pecas  ({time.time() - t0:.0f}s)")
     open(os.path.join(OUT, 'encaixe.dat'), 'w', encoding='ascii').write('\n'.join(lines) + '\n')
-    with open(os.path.join(PREV, 'relatorio.csv'), 'w', newline='', encoding='utf-8') as f:
-        w = csv.DictWriter(f, fieldnames=list(report[0].keys()))
-        w.writeheader()
-        w.writerows(report)
+    if not a.no_previews and report:
+        with open(os.path.join(PREV, 'relatorio.csv'), 'w', newline='', encoding='utf-8') as f:
+            w = csv.DictWriter(f, fieldnames=list(report[0].keys()))
+            w.writeheader()
+            w.writerows(report)
     for cat, (ims, labs) in sheets.items():
-        if ims:
+        if ims and not a.no_previews:
             preview.sheet(ims, labs, cols=5, title=f'Vice Andreas - {cat}').save(os.path.join(PREV, f'{cat}.png'))
     ok = sum(r['ok'] for r in report)
     print(f"total: {ok}/{len(report)} combinacoes aprovadas")
