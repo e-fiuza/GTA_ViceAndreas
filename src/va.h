@@ -177,6 +177,9 @@ void Stealth_Frame();
 void Stealth_Draw();
 void Reactions_Init();
 void Reactions_Frame();
+constexpr int RADAR_SPRITE_TUNING = 39;   // radar.cpp: radio slot repointed at our icon (never saved in the .b)
+void Radar_Init();
+int Radar_ShopSprite();                   // RADAR_SPRITE_TUNING, or 18 (hardware) if unavailable
 void Tuning_Init();
 void Tuning_Frame();
 void Tuning_Draw();

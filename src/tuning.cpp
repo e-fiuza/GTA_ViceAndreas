@@ -881,11 +881,23 @@ static void DrawMenu() {
 }
 
 // ---------------------------------------------------------------- shops: markers, blips, entering
+// our handle still names our blip? A new game resets the radar without a load, and
+// its handle counters restart, so an old handle may be gone or belong to a script blip
+static bool BlipIsOurs(const Shop& s) {
+    constexpr uintptr_t kTrace = 0x7D7D38;                   // CRadar::ms_RadarTrace[75], 0x38 bytes each
+    uint32_t h = (uint32_t)s.blip, i = h & 0xFFFF;
+    if (s.blip == -1 || i >= 75) return false;
+    uintptr_t e = kTrace + i * 0x38;
+    return Mem<uint8_t>(e + 0x27) && Mem<uint16_t>(e + 0x24) == (h >> 16) &&
+           Mem<float>(e + 0x18) == s.x && Mem<float>(e + 0x1C) == s.y;
+}
+
 static void Blips(bool on) {
     for (auto& s : g_shops) {
+        if (s.blip != -1 && !BlipIsOurs(s)) s.blip = -1;      // gone: never clear someone else's blip
         if (on && s.blip == -1) {
             s.blip = CallC<int>(kSetShortBlip, 4 /*BLIP_COORD*/, s.x, s.y, s.z, 5u, 2 /*BLIP_ONLY*/);
-            CallC(kSetBlipSprite, s.blip, 18 /*RADAR_SPRITE_HARDWARE*/);
+            CallC(kSetBlipSprite, s.blip, Radar_ShopSprite());
         } else if (!on && s.blip != -1) {
             CallC(kClearBlip, s.blip);
             s.blip = -1;
@@ -1047,6 +1059,7 @@ void Tuning_Init() {
     bool hooks = RedirectCall(kSaveCall, (void*)hk_SaveSlot, &g_prevSave, "SaveSlot") &&
                  RedirectCall(kLoadCall, (void*)hk_GenericLoad, &g_prevLoad, "GenericLoad");
     if (!hooks) { g_ok = false; Log("tuning: hooks de save falharam - desligado"); return; }
+    Radar_Init();
     Log("tuning: ativo (%d oficinas, rodas %s, nitro %s)", kNumShops, g_wheelsOk ? "sim" : "nao",
         g_cfg.nitroEnabled ? "sim" : "nao");
 }
