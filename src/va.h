@@ -154,6 +154,12 @@ struct Config {
     float nitroSeconds = 10.0f;
     float nitroForce = 1.0f;
     int   nitroKey = 0;          // extra keyboard key (virtual-key code), 0 = only the fire button
+    // [Natacao]
+    bool  swimEnabled = true;
+    float breathSeconds = 10.0f;
+    bool  climbEnabled = true;
+    bool  underwaterTint = true;
+    int   swimFastKey = 0x10;    // extra keyboard key for the fast stroke (Shift); the game's sprint button also works
 };
 extern Config g_cfg;
 extern char g_modDir[MAX_PATH];
@@ -215,6 +221,47 @@ void Look_Rim(void* veh, int colour);
 void Look_Forget(void* veh);      // vehicle deleted
 void Look_ForgetAll();            // save loaded: all vehicles deleted
 void Look_Release(void* veh);     // live vehicle no longer ours: undo the rim wrap, free its slots
+
+// swimming + climbing (swim.cpp, climb.cpp)
+void Swim_Init();
+void Swim_Frame();
+void Swim_Draw();
+void Swim_DrawUnderHud();          // under-water tint, before the HUD
+bool Swim_Active();                 // player is swimming / climbing out
+void Climb_Init();
+bool Climb_Active();
+// shared by swim.cpp / climb.cpp
+bool  Climb_TryStart(void* ped, bool fromWater, float waterZ);   // probe for a ledge ahead and start climbing it
+void  Climb_Update(void* ped);                                   // every frame while Climb_Active()
+void  Climb_Cancel(void* ped);
+void  Climb_Finished(void* ped);                                 // swim.cpp: climb ended, ped back on foot
+bool  Water_Level(float x, float y, float z, float* level, bool anyDepth);
+float Ground_Below(float x, float y, float z, bool* found);
+void  Ped_MoveTo(void* ped, const CVector& target);             // velocity that lands exactly on target this step
+void  Ped_SetHeading(void* ped, float h);
+float Ped_Health(void* ped);
+
+// extra animations (anim.cpp; San Andreas swim/climb converted by tools/anim)
+enum VaAnim {
+    VA_TREAD, VA_BREAST, VA_CRAWL, VA_DIVE, VA_UNDER, VA_GLIDE, VA_JUMPOUT,
+    VA_CL_JUMP, VA_CL_JUMP_B, VA_CL_IDLE, VA_CL_PULL, VA_CL_STAND, VA_CL_FINISH, VA_CL_FALL,
+    VA_ANIM_COUNT
+};
+void  Anim_Init();
+bool  Anim_Ready();
+bool  Anim_RootsReady();                                         // root-motion curves loaded (climbing needs them)
+void* Anim_Play(void* ped, int a, float delta = 4.0f, float speed = 1.0f, bool loop = true);  // blends the rest out
+void* Anim_Find(void* ped, int a);
+void  Anim_StopAll(void* ped, float delta = 4.0f);    // fade all of ours out (game anims come back)
+bool  Anim_AnyOurs(void* ped);
+void  Anim_FadeGame(void* ped, float delta = 6.0f);          // fade out every game animation (partial ones too)
+float Anim_Time(void* assoc);
+void  Anim_SetTime(void* assoc, float t);
+void  Anim_SetSpeed(void* assoc, float s);
+float Anim_Duration(int a);
+bool  Anim_Done(void* assoc, int a);                  // non-looping animation reached its end
+CVector Anim_Root(int a, float t);                    // root motion (ped space: x right, y forward, z up)
+const char* Anim_Name(int a);
 
 // ---------------------------------------------------------------- pool iteration
 struct VCPool { uint8_t* objects; uint8_t* byteMap; int size; int firstFree; };

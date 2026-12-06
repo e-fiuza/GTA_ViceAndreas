@@ -13,6 +13,7 @@ ID_TEXTURE, ID_MATERIAL, ID_MATLIST = 6, 7, 8
 ID_FRAMELIST, ID_GEOMETRY, ID_CLUMP, ID_ATOMIC = 0xE, 0xF, 0x10, 0x14
 ID_TEXNATIVE, ID_TEXDICT, ID_GEOMLIST = 0x15, 0x16, 0x1A
 ID_BINMESH, ID_FRAMENAME, ID_MATFX = 0x50E, 0x253F2FE, 0x120
+ID_HANIM = 0x11E
 
 GEO_TRISTRIP, GEO_POSITIONS, GEO_TEXTURED, GEO_PRELIT = 1, 2, 4, 8
 GEO_NORMALS, GEO_LIGHT, GEO_MODULATE, GEO_TEXTURED2 = 0x10, 0x20, 0x40, 0x80
@@ -77,6 +78,7 @@ class Frame:
         self.rot = np.eye(3, dtype=np.float64) if rot is None else np.array(rot, np.float64)  # rows: right, up, at
         self.pos = np.array(pos, np.float64)
         self.parent = parent
+        self.tag = -1          # skin bone tag (HAnim node id), -1 if none
 
 
 class Clump:
@@ -235,6 +237,8 @@ def read_dff(b):
         nm = find(b, co, co + cs, ID_FRAMENAME)
         if nm:
             c.frames[i].name = b[nm[0]:nm[0] + nm[1]].decode('latin1')
+        ha = find(b, co, co + cs, ID_HANIM)            # skin bone tag of this frame
+        c.frames[i].tag = struct.unpack_from('<i', b, ha[0] + 4)[0] if ha else -1
     gl = find(b, 12, end, ID_GEOMLIST)
     if gl:
         c.geometries = [_read_geometry(b, co, cs) for tt, co, cs, vv in chunks(b, gl[0], gl[0] + gl[1]) if tt == ID_GEOMETRY]

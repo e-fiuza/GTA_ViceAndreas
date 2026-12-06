@@ -33,12 +33,14 @@ static void DrawDebug() {
 }
 
 static void CDECL_ hk_Render2d() {
+    if (g_ready && g_cfg.enabled && g_cfg.swimEnabled && PlayerPed()) Swim_DrawUnderHud();
     CallC(g_prevRender2d);
     g_nRender++;
     if (!g_ready || !g_cfg.enabled || !PlayerPed()) return;
     if (g_cfg.showDebug) DrawDebug();
     if (g_cfg.stealthEnabled) Stealth_Draw();
     if (g_cfg.tuningEnabled) Tuning_Draw();
+    if (g_cfg.swimEnabled) Swim_Draw();
     DrawNotices();
     CallC(A::Font_DrawFonts);
 }
@@ -74,6 +76,7 @@ static void Init() {
     ok &= RedirectCall(A::CallSite_Render2d, (void*)hk_Render2d, &g_prevRender2d, "Render2dStuff");
     if (!ok) { Log("ERRO: hooks basicos falharam - mod desligado"); return; }
     if (g_cfg.harness) AutoLoad_Init(g_cfg.autoLoadSlot);
+    if (g_cfg.swimEnabled) { Anim_Init(); Swim_Init(); }
     if (g_cfg.bikeEnabled) Bikes_Init();
     if (g_cfg.stealthEnabled) Stealth_Init();
     Reactions_Init();

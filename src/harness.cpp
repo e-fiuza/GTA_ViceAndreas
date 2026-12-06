@@ -143,6 +143,22 @@ static void Exec(char* line) {
     else if (!strcmp(cmd, "stealth")) Stealth_HarnessTest(args);
     else if (!strcmp(cmd, "react")) { void Reactions_HarnessTest(const char*); Reactions_HarnessTest(args); }
     else if (!strcmp(cmd, "tune")) { void Tuning_HarnessTest(const char*); Tuning_HarnessTest(args); }
+    else if (!strcmp(cmd, "anim")) {                  // anim <name|index> [speed] | anim stop
+        if (!strncmp(args, "stop", 4)) { Anim_StopAll(p); Log("anim: paradas"); }
+        else if (!strncmp(args, "list", 4)) { void Anim_Log(void*); Anim_Log(p); }
+        else {
+            char nm[64] = {0};
+            float sp = 1.0f;
+            sscanf(args, "%63s %f", nm, &sp);
+            int idx = -1;
+            for (int i = 0; i < VA_ANIM_COUNT; i++) if (!_stricmp(Anim_Name(i), nm)) idx = i;
+            if (idx < 0 && nm[0] >= '0' && nm[0] <= '9') idx = atoi(nm);
+            void* as = Anim_Play(p, idx, 4.0f, sp, true);
+            Log("anim: %s (%d) -> %p, duracao %.2f", Anim_Name(idx), idx, as, Anim_Duration(idx));
+        }
+    }
+    else if (!strcmp(cmd, "swim")) { void Swim_HarnessTest(const char*); Swim_HarnessTest(args); }
+    else if (!strcmp(cmd, "climb")) { void Climb_HarnessTest(const char*); Climb_HarnessTest(args); }
     else Log("comando desconhecido: %s", cmd);
 }
 

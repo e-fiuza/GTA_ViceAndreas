@@ -144,6 +144,12 @@ void LoadConfig() {
     c.nitroForce     = IniFloat(ini, "Nitro", "Forca", c.nitroForce);
     c.nitroKey       = GetPrivateProfileIntA("Nitro", "TeclaExtra", c.nitroKey, ini);
     if (c.nitroSeconds < 1) c.nitroSeconds = 1;
+    c.swimEnabled    = IniBool(ini, "Natacao", "Ativado", c.swimEnabled);
+    c.breathSeconds  = IniFloat(ini, "Natacao", "FolegoSegundos", c.breathSeconds);
+    c.climbEnabled   = IniBool(ini, "Natacao", "Escalada", c.climbEnabled);
+    c.underwaterTint = IniBool(ini, "Natacao", "NeblinaSubaquatica", c.underwaterTint);
+    c.swimFastKey    = GetPrivateProfileIntA("Natacao", "TeclaRapido", c.swimFastKey, ini);
+    if (c.breathSeconds < 2) c.breathSeconds = 2;
     Log("config: harness=%d moto=%d(%.0f) stealth=%d(%.2f)", c.harness, c.bikeEnabled,
         c.bikeKnockOff, c.stealthEnabled, c.stealthRange);
 }
