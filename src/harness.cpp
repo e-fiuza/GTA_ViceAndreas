@@ -158,6 +158,7 @@ static void Exec(char* line) {
         }
     }
     else if (!strcmp(cmd, "swim")) { void Swim_HarnessTest(const char*); Swim_HarnessTest(args); }
+    else if (!strcmp(cmd, "kit")) { void Kit_HarnessTest(const char*); Kit_HarnessTest(args); }
     else if (!strcmp(cmd, "climb")) { void Climb_HarnessTest(const char*); Climb_HarnessTest(args); }
     else Log("comando desconhecido: %s", cmd);
 }

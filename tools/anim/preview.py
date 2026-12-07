@@ -1,6 +1,7 @@
-"""Preview sheets: the converted animations posed on Tommy's real skeleton (player.dff).
+"""Preview sheets read back from the written file: our animations posed on Tommy's real
+skeleton (player.dff), exactly as the game will play them.
 
-Writes kit_previas/anim_nado.png and kit_previas/anim_escalada.png: one row per
+Writes kit_previas/arquivo_nado.png and kit_previas/arquivo_escalada.png: one row per
 animation, 6 moments, side view (forward to the right) and front view, with the
 root motion from va_anims_root.txt applied. Also renders VC's own walk_player as a
 reference row so the posing code itself can be judged.
@@ -36,7 +37,7 @@ def read_roots(path):
     roots, cur = {}, None
     for line in open(path):
         p = line.split()
-        if not p or p[0].startswith('#'):
+        if not p or p[0].startswith('#') or p[0] == 'param':
             continue
         if p[0] == 'anim':
             cur = roots.setdefault(p[1], [])
@@ -132,12 +133,13 @@ def main():
     for s in ref.seqs:                                  # VC reference: root motion lives in the anim
         if s.bone == 0:
             roots[ref.name] = [(t, tr) for t, q, tr in s.keys if tr is not None]
-    swim = [a for a in ours if a.name.lower().startswith('swim')]
-    climb = [a for a in ours if a.name.lower().startswith('climb')]
+    surface = ('va_boiar', 'va_peito', 'va_crawl', 'va_mergulho', 'va_submerso', 'va_deslize')
+    swim = [a for a in ours if a.name in surface]
+    climb = [a for a in ours if a.name not in surface]
     os.makedirs(OUTDIR, exist_ok=True)
     sheet(clump, [ref] + swim, roots, 'Natacao (1a linha: walk_player original do VC, referencia)',
-          os.path.join(OUTDIR, 'anim_nado.png'), ground=lambda n: 0.0 if n.lower().startswith('swim') else -1.0)
-    sheet(clump, climb, roots, 'Escalada', os.path.join(OUTDIR, 'anim_escalada.png'), ground=lambda n: -1.0)
+          os.path.join(OUTDIR, 'arquivo_nado.png'), ground=lambda n: 0.0 if n in surface else -1.0)
+    sheet(clump, climb, roots, 'Escalada', os.path.join(OUTDIR, 'arquivo_escalada.png'), ground=lambda n: -1.0)
 
 
 if __name__ == '__main__':

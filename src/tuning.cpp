@@ -71,16 +71,22 @@ static const int kNitroShots[3] = {2, 5, 10};
 static const int kNitroPrice[3] = {200, 500, 1000};
 static const int kPaintPrice = 150, kWheelPrice = 500;
 
-// model >= 1000: SA wheel (1000 + index into kit's SA wheels)
+// model >= kOurWheel: one of our wheels (kOurWheel + index into pecas.vadff's wheels);
+// 1000..1016 were the San Andreas wheels of 0.5 (saves holding them get the stock wheels back)
+constexpr int kOurWheel = 1100;
 struct WheelOpt { int16_t model; const char* name; };
 static const WheelOpt kWheels[] = {
     {-1, "Original"}, {250, "Esportiva"}, {254, "Liga leve"}, {253, "Clássica"}, {237, "Aro cromado"},
     {251, "Sedã"}, {256, "Compacta"}, {238, "Off-road"}, {239, "Caminhão"}, {255, "Picape"},
-    {252, "Van"}, {1000, "SA Shadow"}, {1001, "SA Mega"}, {1002, "SA Rimshine"}, {1003, "SA Wires"},
-    {1004, "SA Classic"}, {1005, "SA Twist"}, {1006, "SA Cutter"}, {1007, "SA Switch"}, {1008, "SA Grove"},
-    {1009, "SA Import"}, {1010, "SA Dollar"}, {1011, "SA Trance"}, {1012, "SA Atomic"}, {1013, "SA Ahab"},
-    {1014, "SA Virtual"}, {1015, "SA Access"}, {1016, "SA Offroad"}};
+    {252, "Van"}, {1100, "VA Cinco raios"}, {1101, "VA Raio duplo"}, {1102, "VA Multirraios"}, {1103, "VA Colmeia"},
+    {1104, "VA Prato fundo"}, {1105, "VA Turbina"}, {1106, "VA Aço com calota"}, {1107, "VA Estrela"},
+    {1108, "VA Seis raios"}, {1109, "VA Off-road"}, {1110, "VA Clássica cromada"}, {1111, "VA Aero"}};
 static constexpr int kNumWheels = sizeof(kWheels) / sizeof(kWheels[0]);
+static_assert(kNumWheels == 11 + KIT_WHEELS, "one menu entry per wheel of the library");
+static int16_t ValidWheel(int w) {   // saved/typed wheel id -> one we know, else -1 (stock)
+    for (int i = 0; i < kNumWheels; i++) if (kWheels[i].model == w) return (int16_t)w;
+    return -1;
+}
 
 struct Tune {
     uint8_t lvl[U_COUNT];
@@ -229,10 +235,10 @@ static bool SetWheels(Car& c, int model) {
     if (!g_wheelsOk || !v || VehClass(v) != 0) return false;
     void* clump = Fld<void*>(v, kRwObject);
     if (!clump) return false;
-    bool sa = model >= 1000;
-    void* mi = model >= 0 && !sa ? ModelInfo(model) : nullptr;
-    void* saLib = sa ? Kit_SaWheel(model - 1000) : nullptr;
-    if (model >= 0 && !mi && !saLib) return false;
+    bool ourWheel = model >= kOurWheel;
+    void* mi = model >= 0 && !ourWheel ? ModelInfo(model) : nullptr;
+    void* lib = ourWheel ? Kit_Wheel(model - kOurWheel) : nullptr;
+    if (model >= 0 && !mi && !lib) return false;
     int changed = 0;
     for (int node = 1; node <= 6; node++) {                  // CAR_WHEEL_RF .. CAR_WHEEL_LB
         void*& ours = c.wheelAtomics[node - 1];
@@ -252,7 +258,7 @@ static bool SetWheels(Car& c, int model) {
         }
         if (model >= 0) {
             void* atomic;
-            if (sa) atomic = CallC<void*>(0x640FD0, saLib);                          // RpAtomicClone
+            if (ourWheel) atomic = CallC<void*>(0x640FD0, lib);                       // RpAtomicClone
             else {
                 uintptr_t create = Mem<uintptr_t>(Mem<uintptr_t>((uintptr_t)mi) + 0xC);   // CreateInstance()
                 atomic = CallT<void*>(create, mi);
@@ -263,8 +269,8 @@ static bool SetWheels(Car& c, int model) {
             CallC(kAtomicSetFrame, atomic, frame);
             CallC(kClumpAddAtomic, clump, atomic);
             // the game's wheel callback picks an LOD through the atomic's model info, which
-            // our SA library atomics don't have
-            CallC(kSetRenderCB, atomic, sa ? (void*)0x6405A0 : (void*)kWheelRenderCB);
+            // our library atomics don't have
+            CallC(kSetRenderCB, atomic, ourWheel ? (void*)0x6405A0 : (void*)kWheelRenderCB);
             ours = atomic;
         }
         changed++;
@@ -674,7 +680,7 @@ static void Buy() {
     case K_RIM: if (o == c.t.rim) { MenuMsg("Já está no carro."); return; } break;
     }
     // never charge for something that could not be put on the car
-    if (it.kind == K_WHEELS && kWheels[o].model >= 1000 && !Kit_SaWheel(kWheels[o].model - 1000)) {
+    if (it.kind == K_WHEELS && kWheels[o].model >= kOurWheel && !Kit_Wheel(kWheels[o].model - kOurWheel)) {
         MenuMsg("Peça indisponível.");
         return;
     }
@@ -762,9 +768,9 @@ static void MenuInput() {
         if (step) {
             int& o = m.opt[m.item];
             o = (o + step) % n;
-            // SA wheels exist only after gerar_extras: skip them while their file is missing
-            for (int guard = 0; guard < n && m.items[m.item].kind == K_WHEELS && kWheels[o].model >= 1000 &&
-                                !Kit_SaWheel(kWheels[o].model - 1000); guard++)
+            // our wheels need pecas.vadff: skip them if it is missing
+            for (int guard = 0; guard < n && m.items[m.item].kind == K_WHEELS && kWheels[o].model >= kOurWheel &&
+                                !Kit_Wheel(kWheels[o].model - kOurWheel); guard++)
                 o = (o + step) % n;
             moved = true;
         }
@@ -949,7 +955,7 @@ static void WriteSidecar(int slot) {
     SidecarPath(slot, path, sizeof path);
     FILE* f = fopen(path, "w");
     if (!f) { Log("tuning: nao consegui gravar %s", path); return; }
-    fprintf(f, "VICEANDREAS-TUNING 2\n");
+    fprintf(f, "VICEANDREAS-TUNING 3\n");                    // 3: 0.6 parts catalogue
     int n = 0;
     for (auto& c : g_cars) {
         if (!c.used || !HasTuning(c.t)) continue;
@@ -982,8 +988,9 @@ static void ReadSidecar(int slot) {
     FILE* f = fopen(path, "r");
     if (!f) { Log("tuning: sem arquivo de tuning para o slot %d", slot + 1); return; }
     char line[512];
-    int n = 0;
+    int n = 0, ver = 0;
     while (fgets(line, sizeof line, f)) {
+        if (sscanf(line, "VICEANDREAS-TUNING %d", &ver) == 1) continue;
         int model, c1, c2, l[5], nitro, wheel;
         float x, y, z;
         if (sscanf(line, "car %d %d %d %f %f %f %d %d %d %d %d %d %d", &model, &c1, &c2, &x, &y, &z, &l[0], &l[1],
@@ -993,7 +1000,7 @@ static void ReadSidecar(int slot) {
         c->model = (int16_t)model; c->c1 = (uint8_t)c1; c->c2 = (uint8_t)c2; c->pos = CVector{x, y, z};
         for (int i = 0; i < 5; i++) c->t.lvl[i] = (uint8_t)(l[i] < 0 ? 0 : l[i] > 3 ? 3 : l[i]);
         c->t.nitro = (uint8_t)(nitro < 0 ? 0 : nitro > 10 ? 10 : nitro);
-        c->t.wheel = (int16_t)wheel;
+        c->t.wheel = ValidWheel(wheel);
         const char* kit = strstr(line, " kit");          // version 2: body kit parts
         if (kit) {
             kit += 4;
@@ -1001,6 +1008,7 @@ static void ReadSidecar(int slot) {
                 int v = -1, used = 0;
                 if (sscanf(kit, "%d%n", &v, &used) != 1) break;
                 c->t.kit[k] = (int8_t)(v < -1 || v >= Kit_NumParts(k) ? -1 : v);
+                if (ver < 3 && k < 3) c->t.kit[k] = -1;      // 0.5 numbered spoilers, bonnets and roofs differently
                 kit += used;
             }
         }

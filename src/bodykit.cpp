@@ -1,16 +1,15 @@
-﻿// Body kit parts (spoilers, scoops, ...) attached to individual cars.
+﻿// Body kit parts (spoilers, scoops, lips, skirts, window tint) on individual cars.
 //
-// Assets come from tools/kit/kit.py, written to <mod>\pecas\:
-//   pecas_sa.vadff  RW clump, one atomic per part (frame name = part name)
-//   pecas.vatxd     RW texture dictionary used by those parts
-//   encaixe.dat     per car model: which parts passed the fit tests, on which
-//                   car node and with which local matrix
-// A part on a car = clone of the library atomic on a new frame under the car
-// node (boot, bonnet, bumpers or the root), added to the car's clump. Our
-// render callback paints the "primary colour" materials with the car colour
-// and hides the part while its node is gone (boot/bumper knocked off).
-// If the car model in game is not the one the tool measured (different vertex
-// count), that model gets no parts.
+// pecas\pecas.vadff is our own part library (tools/kit/biblioteca.py, made from
+// code; no texture, colours per material): one atomic per spoiler, scoop and
+// wheel. Everything that depends on the car's shape is made in game by
+// kitgen.cpp, once per car model, the first time a car of that model needs it:
+// where each library part sits, the parts moulded on the car (lips, splitter,
+// diffusers, skirts, low spoilers and scoops) and the dark copies of its glass.
+// A part on a car = clone of the library/generated atomic on a new frame under
+// the car node (boot, bonnet, bumpers, doors or the root), added to the car's
+// clump. Our render callback paints the "primary colour" materials with the car
+// colour and hides the part while its node is gone (boot/bumper knocked off).
 #include "va.h"
 #include <math.h>
 #include <stdio.h>
@@ -20,8 +19,7 @@
 // ---------------------------------------------------------------- addresses
 namespace {
 constexpr uintptr_t kStreamOpen = 0x6459C0, kStreamClose = 0x6458F0, kStreamFindChunk = 0x64FAC0;
-constexpr uintptr_t kClumpStreamRead = 0x641A10, kTexDictStreamRead = 0x61E710;
-constexpr uintptr_t kTexDictGetCurrent = 0x64E100, kTexDictSetCurrent = 0x64E0E0;
+constexpr uintptr_t kClumpStreamRead = 0x641A10;
 constexpr uintptr_t kClumpForAllAtomics = 0x640D00, kAtomicClone = 0x640FD0, kAtomicDestroy = 0x640F50;
 constexpr uintptr_t kAtomicSetFrame = 0x6423C0, kClumpAddAtomic = 0x6415B0, kClumpRemoveAtomic = 0x6415E0;
 constexpr uintptr_t kFrameCreate = 0x644AA0, kFrameAddChild = 0x644DA0, kFrameRemoveChild = 0x644F70;
@@ -30,32 +28,32 @@ constexpr uintptr_t kFrameForAllChildren = 0x645060, kFrameForAllObjects = 0x645
 constexpr uintptr_t kFrameNodeName = 0x580600, kSetRenderCB = 0x581940, kDefaultRenderCB = 0x6405A0;
 constexpr uintptr_t kModelInfos = 0x92D4C8, kColours = 0x939228;
 constexpr int kRwObject = 0x4C, kCarNodes = 0x394, kVehClass = 0x29C;
-constexpr int rwSTREAMFILENAME = 2, rwSTREAMREAD = 1, rwID_CLUMP = 0x10, rwID_TEXDICTIONARY = 0x16;
+constexpr int rwSTREAMFILENAME = 2, rwSTREAMREAD = 1, rwID_CLUMP = 0x10;
 }
 
 // ---------------------------------------------------------------- catalogue
-// Order and names must match CATALOG / GEN_CATALOG in tools/kit/kit.py.
-// SA parts live in pecas_sa.vadff (shared); generated parts (gen = true) are
-// made for each car's own shape and live in pecas\gerado\<model>.vadff.
-struct KitPart { const char* file; const char* label; int price; };
+// Library names = SPOILERS / BONNETS / ROOFS / WHEELS in tools/kit/biblioteca.py.
+// Generated parts (gen = true) have no library atomic: kitgen makes them per car.
+struct KitPart { const char* file; const char* label; int price; bool drape; };
 static const KitPart kSpoilers[] = {
-    {"spl_b_mar_m", "Pro", 700},   {"spl_b_bab_m", "Win", 900},   {"spl_b_bar_l", "Drag", 600},
-    {"spl_b_bar_m", "Alpha", 650}, {"spl_b_bbb_m", "Champ", 800}, {"spl_b_bbr_l", "Fury", 950},
-    {"spl_b_bbr_m", "Race", 750},  {"spl_b_mab_m", "Worx", 850}};
+    {"va_aero_labio", "Lábio", 450, true},   {"va_aero_cauda", "Cauda de pato", 600, true},
+    {"va_aero_simples", "Asa simples", 650, false}, {"va_aero_dupla", "Asa dupla", 850, false},
+    {"va_aero_gt", "GT", 950, false},        {"va_aero_drag", "Drag", 600, false},
+    {"va_aero_alta", "Asa alta", 800, false}, {"va_aero_rally", "Rally", 750, false}};
 static const KitPart kBonnets[] = {
-    {"bnt_b_sc_m", "Entrada média", 300}, {"bnt_b_sc_l", "Entrada grande", 450},
-    {"bnt_b_sc_p_m", "Entrada dupla média", 400}, {"bnt_b_sc_p_l", "Entrada dupla grande", 500}};
-static const KitPart kRoofs[] = {{"rf_b_sc_r", "Entrada de ar", 400}};
+    {"va_capo_simples", "Entrada simples", 350, true}, {"va_capo_dupla", "Entrada dupla", 450, true},
+    {"va_capo_naca", "Dutos NACA", 300, true},         {"va_capo_bolha", "Bolha", 400, true}};
+static const KitPart kRoofs[] = {{"va_teto_entrada", "Entrada de ar", 400, true}, {"va_teto_naca", "Duto NACA", 300, true}};
 static const KitPart kFront[] = {
-    {"g_lip", "Lábio", 500}, {"g_splitter", "Splitter", 650}, {"g_lip_sport", "Lábio esportivo", 800}};
-static const KitPart kRear[] = {{"g_diffuser", "Difusor", 600}, {"g_diffuser_sport", "Difusor esportivo", 850}};
-static const KitPart kSkirts[] = {{"g_saia_lisa", "Lisa", 500}, {"g_saia_degrau", "Com degrau", 700}};
-static const KitPart kTint[] = {{"g_vidro1", "Leve", 300}, {"g_vidro2", "Escuro", 400}, {"g_vidro3", "Limusine", 500}};
+    {"g_lip", "Lábio", 500, false}, {"g_splitter", "Splitter", 650, false}, {"g_lip_sport", "Lábio esportivo", 800, false}};
+static const KitPart kRear[] = {{"g_diffuser", "Difusor", 600, false}, {"g_diffuser_sport", "Difusor esportivo", 850, false}};
+static const KitPart kSkirts[] = {{"g_saia_lisa", "Lisa", 500, false}, {"g_saia_degrau", "Com degrau", 700, false}};
+static const KitPart kTint[] = {{"g_vidro1", "Leve", 300, false}, {"g_vidro2", "Escuro", 400, false}, {"g_vidro3", "Limusine", 500, false}};
 struct KitCat { const char* key; const char* label; const KitPart* parts; int n; bool gen; };
 static const KitCat kCats[KIT_CATS] = {
     {"aerofolio", "Aerofólio", kSpoilers, 8, false},
     {"capo", "Capô", kBonnets, 4, false},
-    {"teto", "Teto", kRoofs, 1, false},
+    {"teto", "Teto", kRoofs, 2, false},
     {"parachoque_d", "Para-choque dianteiro", kFront, 3, true},
     {"parachoque_t", "Para-choque traseiro", kRear, 2, true},
     {"saias", "Saias laterais", kSkirts, 2, true},
@@ -63,47 +61,36 @@ static const KitCat kCats[KIT_CATS] = {
 };
 constexpr int kFirstGen = 3;
 
-// SA wheels in pecas_sa.vadff (order = SA_WHEELS in kit.py)
-static const char* const kSaWheelFile[KIT_SA_WHEELS] = {
-    "wheel_sr6", "wheel_sr3", "wheel_sr2", "wheel_lr4", "wheel_lr1", "wheel_lr3", "wheel_sr1", "wheel_sr5", "wheel_sr4",
-    "wheel_gn1", "wheel_lr2", "wheel_lr5", "wheel_gn2", "wheel_gn3", "wheel_gn4", "wheel_gn5", "wheel_or1"};
-static const char* const kSaWheelName[KIT_SA_WHEELS] = {
-    "Shadow", "Mega", "Rimshine", "Wires", "Classic", "Twist", "Cutter", "Switch", "Grove",
-    "Import", "Dollar", "Trance", "Atomic", "Ahab", "Virtual", "Access", "Offroad"};
-static void* g_saWheel[KIT_SA_WHEELS];
+static const char* const kWheelFile[KIT_WHEELS] = {
+    "va_roda_cinco", "va_roda_vdupla", "va_roda_multi", "va_roda_malha", "va_roda_prato", "va_roda_turbina",
+    "va_roda_aco", "va_roda_estrela", "va_roda_seis", "va_roda_offroad", "va_roda_classica", "va_roda_aero"};
+static const char* const kWheelName[KIT_WHEELS] = {
+    "Cinco raios", "Raio duplo", "Multirraios", "Colmeia", "Prato fundo", "Turbina",
+    "Aço com calota", "Estrela", "Seis raios", "Off-road", "Clássica cromada", "Aero"};
+static void* g_wheel[KIT_WHEELS];
 
 // ---------------------------------------------------------------- state
 struct LibPart {
-    void* atomic;            // in the library clump
+    void* atomic;            // in the library or generated clump
     void* geometry;
     void* prim[8]; int nPrim;   // materials painted with the car's colour 1
     void* sec[8];  int nSec;    // ... colour 2
 };
-// one piece of a part on one car model; a part may have several pieces (tint: one per glass)
-struct Fit { int16_t model; uint8_t cat, part; int8_t node; char frame[24]; char lib[24]; float m[12]; };
 struct Att { void* veh; void* atomic; void* node; uint8_t cat; LibPart* lib; };
 struct GenPart { char name[24]; LibPart lp; };
-struct GenLib { GenPart p[64]; int n; };
+struct GenLib { GenPart p[96]; int n; };
+struct ModelKit { int8_t state; KitModel km; GenLib* gen; };   // state 0 not built, 1 built, -1 failed
 
-static bool g_loaded, g_failed;
-static void* g_txd;
+static bool g_tried, g_loaded;
 static void* g_lib;
-static LibPart g_parts[KIT_CATS][8];
-static GenLib* g_gen[256];               // generated parts per car model (by atomic name)
-static void* g_genLib[256];
-static int8_t g_genState[256];           // 0 not tried, 1 loaded, -1 missing
-static Fit g_fits[4096];
-static int g_nFits;
-static int g_sig[256];        // expected max vertex count per model 0..255 (0 = no data)
-static int8_t g_sigState[256];  // 0 unchecked, 1 ok, -1 mismatch
+static LibPart g_parts[kFirstGen][8];
+static ModelKit g_model[256];
 static Att g_att[512];
 static int g_nAtt;
 
 static void* ModelInfo(int id) { return (id >= 0 && id < 6500) ? Mem<void*>(kModelInfos + id * 4) : nullptr; }
 
 // ---------------------------------------------------------------- loading
-static void* StreamOpen(const char* path) { return CallC<void*>(kStreamOpen, rwSTREAMFILENAME, rwSTREAMREAD, path); }
-
 static void FillLib(LibPart& lp, void* atomic) {
     lp = LibPart{};
     lp.atomic = atomic;
@@ -128,136 +115,64 @@ static void* CDECL_ LibAtomicCB(void* atomic, void*) {
     for (int c = 0; c < kFirstGen; c++)
         for (int p = 0; p < kCats[c].n; p++)
             if (!_stricmp(name, kCats[c].parts[p].file)) FillLib(g_parts[c][p], atomic);
-    for (int w = 0; w < KIT_SA_WHEELS; w++) if (!_stricmp(name, kSaWheelFile[w])) g_saWheel[w] = atomic;
+    for (int w = 0; w < KIT_WHEELS; w++) if (!_stricmp(name, kWheelFile[w])) g_wheel[w] = atomic;
     return atomic;
 }
 
 static void* CDECL_ GenAtomicCB(void* atomic, void* data) {
     GenLib* L = static_cast<GenLib*>(data);
     const char* name = AtomicName(atomic);
-    if (!name || L->n >= 64) return atomic;
+    if (!name || L->n >= 96) return atomic;
     GenPart& g = L->p[L->n++];
-    strncpy(g.name, name, sizeof g.name - 1);
+    snprintf(g.name, sizeof g.name, "%s", name);
     FillLib(g.lp, atomic);
     return atomic;
 }
 
-static int ModelByName(const char* name) {
-    for (int id = 130; id < 256; id++) {
-        void* mi = ModelInfo(id);
-        if (mi && !_stricmp(reinterpret_cast<const char*>(mi) + 4, name)) return id;
-    }
-    return -1;
-}
-
-static int NodeIndex(const char* frame) {     // car node, 0 = root, -1 = find the frame by name
-    static const char* const kNodes[20] = {"chassis_dummy", "wheel_rf_dummy", "wheel_rm_dummy", "wheel_rb_dummy",
-        "wheel_lf_dummy", "wheel_lm_dummy", "wheel_lb_dummy", "bump_front_dummy", "bump_rear_dummy", "wing_rf_dummy",
-        "wing_rr_dummy", "door_rf_dummy", "door_rr_dummy", "wing_lf_dummy", "wing_lr_dummy", "door_lf_dummy",
-        "door_lr_dummy", "bonnet_dummy", "boot_dummy", "windscreen_dummy"};
-    for (int i = 0; i < 20; i++) if (!_stricmp(frame, kNodes[i])) return i;
-    return -1;
-}
-
-static void ReadFits() {
-    char path[MAX_PATH];
-    snprintf(path, sizeof path, "%s\\pecas\\encaixe.dat", g_modDir);
-    FILE* f = fopen(path, "r");
-    if (!f) { Log("pecas: %s nao encontrado", path); return; }
-    char line[512];
-    int model = -1, cars = 0;
-    while (fgets(line, sizeof line, f)) {
-        char a[32], b[32], c[32], d[40];
-        if (sscanf(line, "carro %31s %31s", a, b) == 2) {
-            model = ModelByName(a);
-            if (model > 0 && model < 256) { g_sig[model] = atoi(b); cars++; }
-            else Log("pecas: modelo %s nao existe no jogo", a);
-            continue;
-        }
-        float m[12];
-        char lib[40] = "";
-        int got = model > 0 && model < 256 ?
-            sscanf(line, "peca %31s %31s %39s %f %f %f %f %f %f %f %f %f %f %f %f %39s", a, b, d, &m[0], &m[1], &m[2],
-                   &m[3], &m[4], &m[5], &m[6], &m[7], &m[8], &m[9], &m[10], &m[11], lib) : 0;
-        if (got >= 15 && g_nFits < 4096) {
-            (void)c;
-            int cat = -1, part = -1;
-            for (int i = 0; i < KIT_CATS; i++) if (!_stricmp(a, kCats[i].key)) cat = i;
-            if (cat >= 0) for (int p = 0; p < kCats[cat].n; p++) if (!_stricmp(b, kCats[cat].parts[p].file)) part = p;
-            if (cat < 0 || part < 0 || strlen(d) >= 24) continue;
-            Fit& ft = g_fits[g_nFits++];
-            ft.model = (int16_t)model; ft.cat = (uint8_t)cat; ft.part = (uint8_t)part; ft.node = (int8_t)NodeIndex(d);
-            strncpy(ft.frame, d, sizeof ft.frame - 1); ft.frame[23] = 0;
-            strncpy(ft.lib, got == 16 ? lib : b, sizeof ft.lib - 1); ft.lib[23] = 0;
-            memcpy(ft.m, m, sizeof m);
-        }
-    }
-    fclose(f);
-    Log("pecas: encaixes de %d carros, %d combinacoes", cars, g_nFits);
-}
-
+// the library: one try per session (no library = no spoilers/scoops/wheels; generated parts still work)
 static bool Load() {
-    if (g_loaded || g_failed) return g_loaded;
-    g_failed = true;
+    if (g_tried) return g_loaded;
+    g_tried = true;
     char path[MAX_PATH];
-    snprintf(path, sizeof path, "%s\\pecas\\pecas.vatxd", g_modDir);
-    void* s = StreamOpen(path);
+    snprintf(path, sizeof path, "%s\\pecas\\pecas.vadff", g_modDir);
+    void* s = CallC<void*>(kStreamOpen, rwSTREAMFILENAME, rwSTREAMREAD, path);
     if (!s) { Log("pecas: nao abriu %s", path); return false; }
-    if (CallC<int>(kStreamFindChunk, s, rwID_TEXDICTIONARY, nullptr, nullptr)) g_txd = CallC<void*>(kTexDictStreamRead, s);
-    CallC(kStreamClose, s, nullptr);
-    if (!g_txd) { Log("pecas: texturas invalidas"); return false; }
-    snprintf(path, sizeof path, "%s\\pecas\\pecas_sa.vadff", g_modDir);
-    s = StreamOpen(path);
-    if (!s) { Log("pecas: nao abriu %s", path); return false; }
-    void* prev = CallC<void*>(kTexDictGetCurrent);
-    CallC(kTexDictSetCurrent, g_txd);
     if (CallC<int>(kStreamFindChunk, s, rwID_CLUMP, nullptr, nullptr)) g_lib = CallC<void*>(kClumpStreamRead, s);
-    CallC(kTexDictSetCurrent, prev);
     CallC(kStreamClose, s, nullptr);
-    if (!g_lib) { Log("pecas: modelo das pecas invalido"); return false; }
+    if (!g_lib) { Log("pecas: %s invalido", path); return false; }
     CallC(kClumpForAllAtomics, g_lib, (void*)LibAtomicCB, nullptr);
-    int n = 0, total = 0;
+    int n = 0, total = 0, w = 0;
     for (int c = 0; c < kFirstGen; c++)
         for (int p = 0; p < kCats[c].n; p++) { total++; if (g_parts[c][p].atomic) n++; else Log("pecas: %s faltando", kCats[c].parts[p].file); }
-    ReadFits();
-    void* mi = ModelInfo(141);
-    Log("pecas: %d/%d pecas carregadas (modelo 141 = %s)", n, total, mi ? reinterpret_cast<const char*>(mi) + 4 : "?");
-    g_loaded = n > 0;
-    g_failed = !g_loaded;
-    return g_loaded;
-}
-
-static bool LoadGen(int model) {
-    if (model <= 0 || model >= 256) return false;
-    if (g_genState[model]) return g_genState[model] > 0;
-    g_genState[model] = -1;
-    void* mi = ModelInfo(model);
-    if (!mi) return false;
-    char path[MAX_PATH];
-    snprintf(path, sizeof path, "%s\\pecas\\gerado\\%s.vadff", g_modDir, reinterpret_cast<const char*>(mi) + 4);
-    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return false;
-    void* s = StreamOpen(path);
-    if (!s) return false;
-    void* prev = CallC<void*>(kTexDictGetCurrent);
-    CallC(kTexDictSetCurrent, g_txd);
-    void* clump = nullptr;
-    if (CallC<int>(kStreamFindChunk, s, rwID_CLUMP, nullptr, nullptr)) clump = CallC<void*>(kClumpStreamRead, s);
-    CallC(kTexDictSetCurrent, prev);
-    CallC(kStreamClose, s, nullptr);
-    if (!clump) { Log("pecas: %s invalido", path); return false; }
-    g_genLib[model] = clump;
-    g_gen[model] = static_cast<GenLib*>(calloc(1, sizeof(GenLib)));
-    if (!g_gen[model]) return false;
-    CallC(kClumpForAllAtomics, clump, (void*)GenAtomicCB, g_gen[model]);
-    g_genState[model] = 1;
+    for (int i = 0; i < KIT_WHEELS; i++) if (g_wheel[i]) w++; else Log("pecas: %s faltando", kWheelFile[i]);
+    Log("pecas: biblioteca com %d/%d pecas e %d/%d rodas", n, total, w, KIT_WHEELS);
+    g_loaded = true;
     return true;
 }
 
-static LibPart* Lib(const Fit& ft) {
-    if (!kCats[ft.cat].gen) return g_parts[ft.cat][ft.part].atomic ? &g_parts[ft.cat][ft.part] : nullptr;
-    if (!LoadGen(ft.model)) return nullptr;
-    GenLib* L = g_gen[ft.model];
-    for (int i = 0; i < L->n; i++) if (!_stricmp(L->p[i].name, ft.lib)) return &L->p[i].lp;
+// parts of one car model, made the first time a car of that model asks
+static ModelKit* Model(void* veh) {
+    if (!veh || Fld<int>(veh, kVehClass) != 0) return nullptr;      // cars only
+    int model = Fld<int16_t>(veh, O::ModelIndex);
+    if (model <= 0 || model >= 256) return nullptr;
+    ModelKit& mk = g_model[model];
+    if (mk.state == 0) {
+        mk.state = -1;
+        Load();
+        if (!KitGen_Build(model, veh, &mk.km)) return nullptr;
+        if (mk.km.clump) {
+            mk.gen = static_cast<GenLib*>(calloc(1, sizeof(GenLib)));
+            if (mk.gen) CallC(kClumpForAllAtomics, mk.km.clump, (void*)GenAtomicCB, mk.gen);
+        }
+        mk.state = 1;
+    }
+    return mk.state > 0 ? &mk : nullptr;
+}
+
+static LibPart* Lib(const ModelKit& mk, const KitPiece& k) {
+    if (!k.lib[0]) return k.cat < kFirstGen && g_parts[k.cat][k.part].atomic ? &g_parts[k.cat][k.part] : nullptr;
+    if (!mk.gen) return nullptr;
+    for (int i = 0; i < mk.gen->n; i++) if (!_stricmp(mk.gen->p[i].name, k.lib)) return &mk.gen->p[i].lp;
     return nullptr;
 }
 
@@ -276,35 +191,6 @@ static void* CDECL_ CollectTree(void* frame, void* data) {
 static bool IsOurs(void* atomic) {
     for (int i = 0; i < g_nAtt; i++) if (g_att[i].atomic == atomic) return true;
     return false;
-}
-
-struct SigData { int maxv; AtomicList wheels; };
-static void* CDECL_ SigCB(void* atomic, void* data) {
-    auto* d = static_cast<SigData*>(data);
-    for (int i = 0; i < d->wheels.n; i++) if (d->wheels.a[i] == atomic) return atomic;
-    if (IsOurs(atomic)) return atomic;
-    void* g = Fld<void*>(atomic, 0x18);
-    if (g && Fld<int>(g, 0x14) > d->maxv) d->maxv = Fld<int>(g, 0x14);
-    return atomic;
-}
-
-static bool ModelOk(void* veh) {
-    int model = Fld<int16_t>(veh, O::ModelIndex);
-    if (model <= 0 || model >= 256 || !g_sig[model] || Fld<int>(veh, kVehClass) != 0) return false;
-    if (g_sigState[model]) return g_sigState[model] > 0;
-    void* clump = Fld<void*>(veh, kRwObject);
-    if (!clump) return false;
-    SigData d{};
-    for (int node = 1; node <= 6; node++) {
-        void* fr = Fld<void*>(veh, kCarNodes + node * 4);
-        if (fr) CollectTree(fr, &d.wheels);
-    }
-    CallC(kClumpForAllAtomics, clump, (void*)SigCB, &d);
-    g_sigState[model] = d.maxv == g_sig[model] ? 1 : -1;
-    if (g_sigState[model] < 0)
-        Log("pecas: modelo %d diferente do medido (%d vertices, esperado %d) - sem pecas para ele. Rode tools/kit/kit.py de novo.",
-            model, d.maxv, g_sig[model]);
-    return g_sigState[model] > 0;
 }
 
 static int g_cbCalls;
@@ -337,23 +223,27 @@ static void Detach(int i) {
 }
 
 // ---------------------------------------------------------------- API
-const char* Kit_SaWheelName(int i) { return kSaWheelName[i]; }
-void* Kit_SaWheel(int i) { return (i >= 0 && i < KIT_SA_WHEELS && Load()) ? g_saWheel[i] : nullptr; }
+const char* Kit_WheelName(int i) { return kWheelName[i]; }
+void* Kit_Wheel(int i) { return (i >= 0 && i < KIT_WHEELS && Load()) ? g_wheel[i] : nullptr; }
+void* Kit_LibAtomic(int cat, int part) {
+    return cat >= 0 && cat < kFirstGen && part >= 0 && part < kCats[cat].n && Load() ? g_parts[cat][part].atomic : nullptr;
+}
+bool Kit_PartDraped(int cat, int part) { return kCats[cat].parts[part].drape; }
 
 const char* Kit_CatName(int cat) { return kCats[cat].label; }
 int Kit_NumParts(int cat) { return kCats[cat].n; }
 const char* Kit_PartName(int cat, int part) { return kCats[cat].parts[part].label; }
 int Kit_PartPrice(int cat, int part) { return kCats[cat].parts[part].price; }
 
-// every piece of the part must have its library atomic
+// every piece of the part must have its atomic
 bool Kit_Fits(void* veh, int cat, int part) {
-    if (!Load() || !veh || !ModelOk(veh)) return false;
-    int model = Fld<int16_t>(veh, O::ModelIndex);
+    ModelKit* mk = Model(veh);
+    if (!mk) return false;
     int n = 0;
-    for (int i = 0; i < g_nFits; i++) {
-        const Fit& f = g_fits[i];
-        if (f.model != model || f.cat != cat || f.part != part) continue;
-        if (!Lib(f)) return false;
+    for (int i = 0; i < mk->km.n; i++) {
+        const KitPiece& k = mk->km.p[i];
+        if (k.cat != cat || k.part != part) continue;
+        if (!Lib(*mk, k)) return false;
         n++;
     }
     return n > 0;
@@ -365,7 +255,7 @@ int Kit_Count(void* veh, int cat) {
     return n;
 }
 
-// frame of the car by name (glass pieces sit on the frame of the glass they copy)
+// frame of the car by name
 struct FindData { const char* name; void* found; };
 static void* CDECL_ FindFrameCB(void* frame, void* data) {
     auto* d = static_cast<FindData*>(data);
@@ -380,23 +270,34 @@ static void* CDECL_ FirstAtomicCB(void* obj, void* data) {
     return obj;
 }
 
-static bool AttachPiece(void* veh, void* clump, const Fit& ft, int cat) {
+static int NodeIndex(const char* frame) {     // car node, 0 = root, -1 = find the frame by name
+    static const char* const kNodes[20] = {"chassis_dummy", "wheel_rf_dummy", "wheel_rm_dummy", "wheel_rb_dummy",
+        "wheel_lf_dummy", "wheel_lm_dummy", "wheel_lb_dummy", "bump_front_dummy", "bump_rear_dummy", "wing_rf_dummy",
+        "wing_rr_dummy", "door_rf_dummy", "door_rr_dummy", "wing_lf_dummy", "wing_lr_dummy", "door_lf_dummy",
+        "door_lr_dummy", "bonnet_dummy", "boot_dummy", "windscreen_dummy"};
+    for (int i = 0; i < 20; i++) if (!_stricmp(frame, kNodes[i])) return i;
+    return -1;
+}
+
+static bool AttachPiece(void* veh, void* clump, const ModelKit& mk, const KitPiece& k) {
+    int ni = NodeIndex(k.frame);
     void* node = nullptr;
-    if (ft.node == 0) node = Fld<void*>(clump, 4);
-    else if (ft.node > 0) node = Fld<void*>(veh, kCarNodes + ft.node * 4);
+    if (ni == 0) node = Fld<void*>(clump, 4);
+    else if (ni > 0) node = Fld<void*>(veh, kCarNodes + ni * 4);
     else {
-        FindData d{ft.frame, nullptr};
+        FindData d{k.frame, nullptr};
         FindFrameCB(Fld<void*>(clump, 4), &d);
         node = d.found;
     }
-    LibPart* lp = Lib(ft);
+    LibPart* lp = Lib(mk, k);
     if (!node || !lp || g_nAtt >= 512) return false;
     void* atomic = CallC<void*>(kAtomicClone, lp->atomic);
+    if (!atomic) return false;
     void* frame = CallC<void*>(kFrameCreate);
-    if (!atomic || !frame) return false;
+    if (!frame) { CallC(kAtomicDestroy, atomic); return false; }
     float* M = reinterpret_cast<float*>(reinterpret_cast<uint8_t*>(frame) + 0x10);   // modelling matrix
     memset(M, 0, 64);
-    for (int r = 0; r < 4; r++) for (int k = 0; k < 3; k++) M[r * 4 + k] = ft.m[r * 3 + k];
+    for (int r = 0; r < 4; r++) for (int c = 0; c < 3; c++) M[r * 4 + c] = k.m[r * 3 + c];
     CallC(kMatrixUpdate, M);
     CallC(kFrameAddChild, node, frame);
     CallC(kAtomicSetFrame, atomic, frame);
@@ -404,7 +305,7 @@ static bool AttachPiece(void* veh, void* clump, const Fit& ft, int cat) {
     // glass copies are drawn like the glass itself (the game's sorted translucent pass);
     // everything else through ours, which paints colour-1/2 materials per car
     void* cb = (void*)PartRenderCB;
-    if (!strcmp(kCats[cat].key, "vidro")) {
+    if (k.cat == KIT_CATS - 1) {
         void* src = nullptr;     // the windscreen is always drawn in the translucent pass
         void* ws = Fld<void*>(veh, kCarNodes + 19 * 4);
         if (ws) CallC(kFrameForAllObjects, ws, (void*)FirstAtomicCB, &src);
@@ -413,7 +314,7 @@ static bool AttachPiece(void* veh, void* clump, const Fit& ft, int cat) {
     }
     CallC(kSetRenderCB, atomic, cb);
     CallC(kFrameUpdateObjects, frame);
-    g_att[g_nAtt++] = Att{veh, atomic, ft.node == 0 ? nullptr : node, (uint8_t)cat, lp};
+    g_att[g_nAtt++] = Att{veh, atomic, ni == 0 ? nullptr : node, k.cat, lp};
     return true;
 }
 
@@ -423,11 +324,12 @@ bool Kit_Set(void* veh, int cat, int part) {
     if (part < 0) return true;
     if (!Kit_Fits(veh, cat, part)) return false;
     void* clump = Fld<void*>(veh, kRwObject);
-    if (!clump) return false;
-    int model = Fld<int16_t>(veh, O::ModelIndex), n = 0;
-    for (int i = 0; i < g_nFits; i++) {
-        const Fit& f = g_fits[i];
-        if (f.model == model && f.cat == cat && f.part == part && AttachPiece(veh, clump, f, cat)) n++;
+    ModelKit* mk = Model(veh);
+    if (!clump || !mk) return false;
+    int n = 0;
+    for (int i = 0; i < mk->km.n; i++) {
+        const KitPiece& k = mk->km.p[i];
+        if (k.cat == cat && k.part == part && AttachPiece(veh, clump, *mk, k)) n++;
     }
     return n > 0;
 }
@@ -474,12 +376,10 @@ void Kit_Debug() {
 }
 
 void Kit_Log(void* veh) {
-    if (!Load()) return;
     int model = Fld<int16_t>(veh, O::ModelIndex);
-    ModelOk(veh);
+    ModelKit* mk = Model(veh);
     char buf[256];
-    int n = snprintf(buf, sizeof buf, "pecas: carro %d assinatura %d estado %d -", model, model < 256 ? g_sig[model] : 0,
-                     model < 256 ? g_sigState[model] : 0);
+    int n = snprintf(buf, sizeof buf, "pecas: carro %d %s -", model, mk ? "gerado" : "sem pecas");
     for (int c = 0; c < KIT_CATS; c++) n += snprintf(buf + n, sizeof buf - n, " %s %d/%d", kCats[c].key, Kit_Count(veh, c), kCats[c].n);
     Log("%s (anexadas no total: %d)", buf, g_nAtt);
 }

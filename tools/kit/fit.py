@@ -1,4 +1,4 @@
-"""Fit SA-style parts onto VC car bodies.
+"""Fit body-kit parts (spoilers, scoops) onto VC car bodies.
 
 Conventions: car space x right, y forward, z up; matrices are 4x4 row-vector
 (v_world = [v,1] @ M). Every placement is validated:
@@ -44,9 +44,10 @@ class TopMap:
 
 
 class Part:
-    def __init__(self, name, geo):
+    def __init__(self, name, geo, drape=False):
         self.name = name
         self.geo = geo
+        self.drape = drape      # moulded onto the panel under it (low parts), see place_draped
         v = geo.verts.astype(np.float64)
         self.verts = v
         self.lo = v.min(0)
@@ -112,6 +113,60 @@ def place_on_surface(top, part, xc, yc, scale, region_ids, max_pitch=np.radians(
     return dict(ok=True, M=M, gap=float(res.max()), sink=float(-res.min()), pen=worst, pitch=pitch)
 
 
+DRAPE_LIFT = 0.003   # a draped part floats this much above the paint (no z-fighting)
+
+
+def surface_height(top, x, y, region_ids):
+    """Height of the top surface at (x, y): bilinear between cell centres when the four
+    cells are on the panel, else the cell itself. Also returns whether it is on the panel."""
+    x = np.asarray(x, np.float64)
+    y = np.asarray(y, np.float64)
+    fx = (x - top.lo[0]) / CELL - 0.5
+    fy = (y - top.lo[1]) / CELL - 0.5
+    j0 = np.floor(fx).astype(int)
+    i0 = np.floor(fy).astype(int)
+    tx, ty = fx - j0, fy - i0
+    ii = np.clip(np.stack([i0, i0, i0 + 1, i0 + 1]), 0, top.H - 1)
+    jj = np.clip(np.stack([j0, j0 + 1, j0, j0 + 1]), 0, top.W - 1)
+    hs = top.h[ii, jj]
+    ok4 = np.isfinite(hs).all(0)
+    if region_ids is not None:
+        ok4 &= np.isin(top.comp[ii, jj], list(region_ids)).all(0)
+    w = np.stack([(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty])
+    bil = (np.where(np.isfinite(hs), hs, 0) * w).sum(0)
+    i, j = top.ij(x, y)
+    near = top.h[i, j]
+    on = np.isfinite(near)
+    if region_ids is not None:
+        on &= np.isin(top.comp[i, j], list(region_ids))
+    return np.where(ok4, bil, near), on
+
+
+def place_draped(top, part, xc, yc, scale, region_ids):
+    """Mould the part onto the surface: every vertex keeps its height above the part's base
+    but follows the panel under it. All of it must be over the target panel."""
+    v = part.verts * scale
+    x = v[:, 0] + xc
+    y = v[:, 1] + yc
+    h, on = surface_height(top, x, y, region_ids)
+    if not on.all():
+        return dict(ok=False, why='pe fora do painel')
+    if np.ptp(h) > 0.35:
+        return dict(ok=False, why='painel irregular')
+    M = matrix(scale, 0.0, (xc, yc, 0.0))
+    w = np.stack([x, y, h + DRAPE_LIFT + (v[:, 2] - v[:, 2].min())], 1)
+    return dict(ok=True, M=M, gap=0.0, sink=0.0, pen=-1.0, pitch=0.0, verts=w)
+
+
+def place(top, part, xc, yc, scale, region_ids):
+    return (place_draped if part.drape else place_on_surface)(top, part, xc, yc, scale, region_ids)
+
+
+def placed_verts(part, r):
+    """Car-space vertices of a placed part."""
+    return r['verts'] if 'verts' in r else geom.transform(part.verts, r['M'])
+
+
 def region_mask(top, ids):
     return np.isin(top.comp, list(ids))
 
@@ -156,7 +211,7 @@ def fit_spoiler(car, top, part):
             continue
         sx = min(sx, 1.15)
         yc = y_row - back + 0.015
-        r = place_on_surface(top, part, (xa + xb) / 2, yc, np.array([sx, 1.0, 1.0]), ids)
+        r = place(top, part, (xa + xb) / 2, yc, np.array([sx, 1.0, 1.0]), ids)
         if r['ok']:
             r['yc'] = yc
             valid.append(r)
@@ -169,11 +224,11 @@ def fit_spoiler(car, top, part):
     M = best['M']
     # trunk spoilers only: the mount must be well below the roof line (vans/SUVs have no deck)
     roof = np.nanmax(np.where(np.isfinite(top.h), top.h, np.nan))
-    base = geom.transform(part.verts, M)[:, 2].min()
+    pts = placed_verts(part, best)
+    base = pts[:, 2].min()
     if base > roof - 0.30:
         return dict(ok=False, why='sem tampa traseira (van/utilitario)'), 'chassis_dummy'
-    pts = geom.transform(part.verts, M)
-    feet = pts[:, 2] <= pts[:, 2].min() + 0.03
+    feet = np.ones(len(pts), bool) if part.drape else pts[:, 2] <= pts[:, 2].min() + 0.03
     on_boot = boot >= 0 and (top.component(pts[feet, 0], pts[feet, 1]) == boot).all()
     return best, ('boot_dummy' if on_boot else 'chassis_dummy')
 
@@ -199,7 +254,7 @@ def fit_bonnet(car, top, part):
     best = None
     for f in order:
         yc = ylo + f * length
-        r = place_on_surface(top, part, 0.0, yc, np.array([s, s, s]), ids)
+        r = place(top, part, 0.0, yc, np.array([s, s, s]), ids)
         if r['ok'] and (best is None or r['gap'] < best['gap']):
             best = r
             if r['gap'] < 0.004:
@@ -226,7 +281,7 @@ def fit_roof(car, top, part):
     last = dict(why='sem lugar')
     for k in range(0, 40):
         yc = yfront - front - 0.06 - k * 0.01
-        r = place_on_surface(top, part, 0.0, yc, np.array([1.0, 1.0, 1.0]), {ch})
+        r = place(top, part, 0.0, yc, np.array([1.0, 1.0, 1.0]), {ch})
         if r['ok']:
             return r, 'chassis_dummy'
         last = r

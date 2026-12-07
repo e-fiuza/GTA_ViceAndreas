@@ -17,7 +17,6 @@ tudo num único plugin, que liga e desliga pelo Mod Loader.
 
 [Recursos](#-recursos) •
 [Instalação](#-instalação) •
-[Extras do San Andreas](#-extras-do-san-andreas) •
 [Controles](#-controles) •
 [Configuração](#%EF%B8%8F-configuração) •
 [Problemas](#-problemas-comuns) •
@@ -31,12 +30,13 @@ tudo num único plugin, que liga e desliga pelo Mod Loader.
 
 **Vice Andreas** é um mod para o **GTA Vice City** de PC que traz recursos de jogabilidade do **GTA San Andreas** para Vice City, sem trocar a cara do jogo.
 
-No Vice City original o Tommy morre ao cair na água, não existe oficina de tuning e as ruas são vazias. Com o mod ele nada e mergulha com as animações do San Andreas, sobe em cais e muros, leva o carro para oficinas com peças, rodas, neon e nitro, e encontra uma cidade mais viva.
+No Vice City original o Tommy morre ao cair na água, não existe oficina de tuning e as ruas são vazias. Com o mod ele nada e mergulha, sobe em cais e muros, salta obstáculos baixos, leva o carro para oficinas com peças, rodas, neon e nitro, e encontra uma cidade mais viva.
 
 - **Um arquivo só:** tudo é um plugin `.asi` instalado como uma pasta do Mod Loader. Não substitui arquivos do jogo e não mexe no executável.
 - **Liga e desliga:** pelo Mod Loader, ou recurso por recurso no `ViceAndreas.ini`.
 - **Seguro para os saves:** o save do jogo continua original; os upgrades das oficinas ficam num arquivo ao lado.
-- **Sem arquivos da Rockstar:** o que vem do San Andreas é gerado no seu PC, a partir da sua cópia do jogo ([por quê?](#-extras-do-san-andreas)).
+- **Copiar e jogar:** animações, rodas e peças são criações do próprio projeto e já vêm no pacote. Não precisa do San Andreas, de Python nem de gerador.
+- **Nada da Rockstar no pacote:** nenhum arquivo de jogo é distribuído (o `MANIFESTO.txt` do zip lista a origem de cada arquivo).
 
 ## ✨ Recursos
 
@@ -44,11 +44,12 @@ No Vice City original o Tommy morre ao cair na água, não existe oficina de tun
 
 <img src="docs/img/mergulho.jpg" alt="Mergulho com a barra de fôlego" width="420" align="right">
 
-- Boiar, **nado de peito** e **crawl**, com as animações do San Andreas convertidas para o esqueleto do Tommy.
+- Boiar (pernada de bicicleta), **nado de peito** com deslize e **crawl** com rolamento do tronco e respiração lateral — animações próprias, feitas para o esqueleto do Tommy.
+- O ritmo da braçada acompanha a velocidade do nado.
 - **Mergulho** com barra de **fôlego**: quando acaba, a vida começa a cair; zerou, ele se afoga com a animação do próprio jogo.
 - A câmera guia o nado debaixo d'água; soltar os controles faz o Tommy boiar de volta à superfície.
 - Respingos, ondinhas e uma camada azulada na tela quando a câmera fica submersa.
-- **Carro afundando:** como no SA, o Tommy sai e continua nadando.
+- **Carro afundando:** o Tommy sai e continua nadando.
 - **Entrar em veículo pela água:** o botão de entrar põe o Tommy direto no banco do veículo livre mais próximo.
 
 <br clear="right">
@@ -58,7 +59,8 @@ No Vice City original o Tommy morre ao cair na água, não existe oficina de tun
 <img src="docs/img/escalada.jpg" alt="Tommy subindo num muro" width="420" align="right">
 
 - **Saindo da água:** pule de frente para um cais ou borda (até 3 m) e ele se agarra e sobe.
-- **Em terra:** pule de frente para muros e obstáculos de 0,5 a 2,7 m — pulo, agarra, puxa e fica de pé em cima.
+- **Em terra:** pule de frente para muros de 0,5 a 2,7 m — pulo, agarra, puxa, apoia o pé na borda e fica de pé em cima.
+- **Salto de obstáculo:** correndo na direção de um obstáculo baixo (0,5 a 1,2 m, com chão do outro lado), pular faz o Tommy apoiar a mão e passar por cima sem parar.
 - A borda é detectada por linhas de visão, com checagem de espaço livre para não atravessar paredes.
 
 <br clear="right">
@@ -67,8 +69,8 @@ No Vice City original o Tommy morre ao cair na água, não existe oficina de tun
 
 | | |
 |:---:|:---:|
-| <img src="docs/img/oficina.jpg" alt="Menu da oficina" width="400"> | <img src="docs/img/neon_rodas.jpg" alt="Carro com rodas do SA e neon" width="400"> |
-| Menu da oficina de Starfish Island | Rodas do SA, neon e carro rebaixado |
+| <img src="docs/img/oficina.jpg" alt="Menu da oficina" width="400"> | <img src="docs/img/neon_rodas.jpg" alt="Carro com rodas novas e neon" width="400"> |
+| Menu da oficina de Starfish Island | Rodas, neon e carro rebaixado |
 | <img src="docs/img/pecas.jpg" alt="Peças geradas em vários carros" width="400"> | <img src="docs/img/radar.jpg" alt="Ícone da oficina no radar" width="400"> |
 | Peças feitas sob medida para cada carro | Ícone próprio no radar e no mapa |
 
@@ -77,8 +79,8 @@ Duas oficinas: **Washington Beach** (garagens perto do Ocean View) e **Starfish 
 | Categoria | O que tem |
 |---|---|
 | **Desempenho** | Motor, freios, pneus, suspensão e blindagem (3 níveis cada) e cargas de **nitro** |
-| **Carroceria** | Aerofólios, capôs e entrada de ar de teto do SA; para-choques dianteiros/traseiros e saias laterais **gerados para o formato de cada carro** |
-| **Rodas e pneus** | 10 rodas do VC + **17 rodas do SA**, cor da roda e fumaça colorida dos pneus |
+| **Carroceria** | 8 aerofólios, 4 capôs com entrada de ar e 2 entradas de teto; para-choques dianteiros/traseiros, lábios, splitters, difusores e saias laterais **gerados no jogo para o formato de cada carro** (inclusive de mods de veículos) |
+| **Rodas e pneus** | Rodas do VC + **12 rodas novas** (cinco raios, BBS, deep dish, turbina, off-road...), cor da roda e fumaça colorida dos pneus |
 | **Pintura** | Cor principal e secundária |
 | **Visual** | **Vidro fumê** (3 níveis), **neon** e altura da suspensão |
 
@@ -104,7 +106,6 @@ Tudo fica salvo junto com o seu save. Os preços podem ser ajustados no ini.
 | **GTA Vice City para PC, versão 1.0** | ✅ | A versão da Steam/Rockstar Launcher precisa de um *downgrader* para a 1.0. Em outra versão o mod se desliga sozinho e avisa no log. |
 | **[Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)** | ✅ | Carrega plugins `.asi`. |
 | **Mod Loader** | ✅ | A pasta `modloader` dentro do jogo. |
-| **GTA San Andreas para PC + Python 3** | ➖ | Só para os [extras](#-extras-do-san-andreas): natação, escalada, peças, rodas do SA e vidro fumê. |
 
 ## 📦 Instalação
 
@@ -117,25 +118,15 @@ Tudo fica salvo junto com o seu save. Os preços podem ser ajustados no ini.
          ├─ ViceAndreas.asi
          ├─ ViceAndreas.ini
          ├─ icone.vatxd
-         ├─ data\pedstats.dat
-         └─ ferramentas\        ← gerador dos extras
+         ├─ va_anims.vaifp      ← animações
+         ├─ va_anims_root.txt
+         ├─ pecas\pecas.vadff   ← rodas e peças
+         └─ data\pedstats.dat
    ```
-3. *(Opcional, recomendado)* Gere os [extras do San Andreas](#-extras-do-san-andreas).
-4. Abra o jogo. O arquivo `modloader\ViceAndreas\ViceAndreas.log` mostra o que foi ligado.
+3. Abra o jogo. O arquivo `modloader\ViceAndreas\ViceAndreas.log` mostra o que foi ligado.
 
-## 🎁 Extras do San Andreas
-
-As animações de nado e escalada, as rodas e peças de tuning do SA, as peças sob medida e o vidro fumê dependem de arquivos da Rockstar (do San Andreas e dos modelos dos carros do Vice City). Para não distribuir nada disso, **o mod gera esses recursos no seu PC, a partir da sua cópia do San Andreas** — e, de quebra, as peças encaixam nos carros que o *seu* jogo usa, inclusive de outros mods de veículos.
-
-1. Instale o **[Python 3](https://www.python.org/downloads/)** marcando *"Add python.exe to PATH"*.
-2. Dê dois cliques em `modloader\ViceAndreas\ferramentas\gerar_extras.bat`.
-3. Ele procura o San Andreas sozinho; se não achar, cole a pasta do jogo quando ele pedir. Se faltarem as bibliotecas `numpy`/`pillow`, ele pergunta se pode instalar.
-4. Leva uns 2 minutos. Os arquivos vão só para `modloader\ViceAndreas`.
-
-> [!TIP]
-> Trocou os carros por outro mod de veículos? Rode o `gerar_extras.bat` de novo para as peças encaixarem nos carros novos.
-
-Sem os extras, o resto do mod funciona normalmente: o Tommy se afoga como no Vice City original, a categoria Carroceria fica indisponível e só as rodas do VC aparecem.
+> [!NOTE]
+> Saves com rodas da 0.5 (as rodas do San Andreas, que não existem mais) voltam para a roda original do carro; o resto do tuning continua.
 
 ## 🎮 Controles
 
@@ -149,6 +140,7 @@ Os controles seguem os do próprio jogo (teclado ou controle).
 | Subir debaixo d'água | Pular |
 | Boiar até a superfície | Soltar os controles |
 | Escalar | Pular de frente para a borda ou muro |
+| Saltar obstáculo baixo | Pular correndo na direção dele |
 | Entrar na oficina | Entrar no marcador com um carro ou moto |
 | Menu da oficina | ↑ ↓ escolher, ← → opção, **Enter** comprar, **Backspace** voltar |
 | Nitro | Botão de tiro dentro do carro (tecla extra opcional) |
@@ -186,7 +178,7 @@ O mod não substitui funções do jogo: ele se encaixa nas chamadas existentes e
 
 SilentPatch · Widescreen Fix · Modern Car Camera · ClassicAxis · GInput · CLEO · 80s Atmosphere Pack · ReShade · Real Traffic Fix
 
-Mods que trocam carros funcionam; rode o gerador de extras depois de instalá-los.
+Mods que trocam carros funcionam: as peças sob medida e o vidro fumê são gerados no próprio jogo, para os carros que estiverem instalados.
 
 ## 🩺 Problemas comuns
 
@@ -199,26 +191,21 @@ Abra `modloader\ViceAndreas\ViceAndreas.log`. Se ele não existir, o ASI não fo
 <details>
 <summary><b>O Tommy continua se afogando</b></summary>
 
-Faltam os extras: rode `ferramentas\gerar_extras.bat`. O log mostra `anim: 14/14 animacoes carregadas` quando está tudo certo.
+Confira se `va_anims.vaifp` e `va_anims_root.txt` estão em `modloader\ViceAndreas`. O log mostra `anim: 13/13 animacoes carregadas` quando está tudo certo.
 </details>
 
 <details>
-<summary><b>A Carroceria diz "Nada disponível" / não aparecem rodas do SA</b></summary>
+<summary><b>A Carroceria diz "Nada disponível" para um carro</b></summary>
 
-Também são extras. Se você trocou de mod de carros depois de gerar, rode o gerador de novo.
-</details>
-
-<details>
-<summary><b>O gerador diz que não achou o San Andreas</b></summary>
-
-Cole o caminho da pasta que contém `models\gta3.img` e `anim\anim.img`. Também dá para passar a pasta direto: `gerar_extras.bat "D:\Jogos\GTA San Andreas"`.
+Algumas peças não cabem em todo carro (o encaixe é recusado se a peça atravessaria a lataria). Veículos de serviço e emergência não recebem peças. O log (`pecas:`) diz o que foi gerado para cada modelo.
 </details>
 
 ## 🗺️ Roadmap
 
 - [x] Ruas movimentadas, motos, stealth kill, reações de gangue
-- [x] Oficinas de tuning, nitro, peças, rodas do SA, vidro fumê, neon
+- [x] Oficinas de tuning, nitro, peças, rodas, vidro fumê, neon
 - [x] Natação, mergulho e escalada
+- [x] Animações, rodas e peças próprias; instalação sem dependências (0.6)
 - [ ] Territórios de gangue por bairro e recrutar membros da gangue Vercetti
 
 ## 🛠️ Para desenvolvedores
@@ -233,7 +220,13 @@ Requisitos: Windows, PowerShell e Python 3 com o pacote `ziglang` (`python -m pi
 .\release.ps1           # monta build\ViceAndreas-<versão>.zip
 ```
 
-O repositório é pensado para ficar dentro da pasta do jogo (`Grand Theft Auto Vice City\ViceAndreas_src`). O `release.ps1` recusa o pacote se algum arquivo derivado do jogo entrar nele.
+O repositório é pensado para ficar dentro da pasta do jogo (`Grand Theft Auto Vice City\ViceAndreas_src`). O `release.ps1` gera as animações e a biblioteca de peças na hora, grava o `MANIFESTO.txt` com o hash e a origem de cada arquivo e recusa o pacote se entrar qualquer arquivo fora dessa lista.
+
+```powershell
+python tools\anim\autor.py --previews     # animações + folhas de prévia em kit_previas\
+python tools\kit\biblioteca.py --previews # rodas e peças
+python tools\kit\kit.py <carro>           # referência das peças geradas (o oráculo do kitgen.cpp)
+```
 
 ### Estrutura
 
@@ -242,17 +235,20 @@ src/
   main.cpp       entrada, verificação do executável, hooks principais, densidade
   infra.cpp      log, ini, utilidades de memória
   swim.cpp       natação, mergulho, fôlego, efeitos
-  climb.cpp      detecção de bordas e escalada
-  anim.cpp       carrega as animações convertidas e toca sem grupo próprio
+  climb.cpp      detecção de bordas, escalada e salto de obstáculos
+  anim.cpp       carrega as animações e as curvas de raiz, toca sem grupo próprio
   tuning.cpp     oficinas, menu, upgrades, nitro, salvamento (.va)
-  bodykit.cpp    peças de carroceria e rodas do SA
+  bodykit.cpp    catálogo de peças e rodas, encaixe no carro
+  kitgen.cpp     gera no jogo as peças sob medida e o vidro fumê de cada carro
   looks.cpp      vidro fumê, neon, altura, fumaça, cor da roda
   radar.cpp      ícone das oficinas
   bikes.cpp  stealth.cpp  reactions.cpp  text.cpp  autoload.cpp  harness.cpp
 tools/
-  gerar_extras.py/.bat   gerador para os jogadores
-  anim/sa_to_vc.py       animações ANP3 (SA) → ANPK (VC)
-  kit/kit.py             conversão e encaixe das peças, peças geradas, vidro
+  anim/autor.py          animações por poses-chave (nado, escalada, salto)
+  anim/autor_previa.py   folhas de prévia das animações
+  kit/biblioteca.py      rodas e peças modeladas por código
+  kit/kit.py             referência em Python da geração por carro
+  kit/compara.py         confere o kitgen.cpp contra o kit.py
   icone.py               desenha o ícone do radar
 dist/            ini, pedstats, ícone e LEIA-ME que vão no pacote
 docs/            especificações e imagens
@@ -262,13 +258,14 @@ docs/            especificações e imagens
 
 - **Sem SDK externo.** Cada endereço do `gta-vc.exe` 1.0 que o mod usa é conferido por assinatura de bytes na inicialização. Se algo não bate, só aquele recurso desliga e o motivo vai para o log.
 - **Hooks não destrutivos.** O mod redireciona instruções `CALL` e encadeia com o destino anterior, o que permite conviver com outros plugins que mexem nos mesmos lugares.
-- **Animações do SA no VC.** O conversor casa os ossos pelo *bone tag*, conjuga os quaternions, corrige as coxas (no VC elas são filhas da coluna, no SA da pélvis) e extrai a translação da raiz para uma curva à parte — o mod move o Tommy por essa curva, presa à borda detectada.
+- **Animações por poses-chave.** O `autor.py` descreve cada pose em termos do corpo (direção de cada osso, inclinações do tronco), interpola com splines, resolve mãos e pés com cinemática inversa onde eles se apoiam (borda, topo do muro, chão) e grava a translação da raiz numa curva à parte — o mod move o Tommy por essa curva, presa à borda detectada.
+- **Peças geradas no jogo.** Na primeira vez que um carro entra na oficina, o `kitgen.cpp` lê a malha do carro carregado e gera para-choques, saias e vidro fumê sob medida (10–40 ms por carro), igual ao `kit.py` dentro de 0,01 mm.
 - **Arquivos próprios** usam as extensões `.vadff`, `.vatxd` e `.vaifp` para o Mod Loader não tratá-los como arquivos do jogo.
 - **Modo de teste:** `Harness = 1` no ini faz o mod ler comandos de `ViceAndreas_cmd.txt` (teleporte, criar veículos, estado da natação, abrir a oficina etc.) e registrar o resultado no log.
 
 ## ⚖️ Créditos e aviso legal
 
-Projeto de fãs, sem ligação com a Rockstar Games ou a Take-Two Interactive. *Grand Theft Auto*, *Vice City* e *San Andreas* são marcas da Take-Two Interactive. Nenhum arquivo dos jogos é distribuído aqui: os recursos derivados deles são gerados na máquina do jogador, a partir das cópias dele.
+Projeto de fãs, sem ligação com a Rockstar Games ou a Take-Two Interactive. *Grand Theft Auto*, *Vice City* e *San Andreas* são marcas da Take-Two Interactive. Nenhum arquivo dos jogos é distribuído aqui: animações, rodas e peças são criadas pelos scripts do próprio projeto, e o que depende dos carros do jogador é gerado no jogo dele.
 
 Agradecimentos às comunidades de modding do GTA, cuja documentação dos formatos RenderWare, IFP e IMG tornou este projeto possível.
 
@@ -283,14 +280,14 @@ Código distribuído sob a [licença MIT](LICENSE).
 
 **Vice Andreas** is a GTA Vice City (PC, v1.0) mod that brings San Andreas gameplay into Vice City as a single ASI plugin installed as a Mod Loader folder:
 
-- swimming and diving with SA's animations, a breath bar and drowning; leaving a sinking car;
-- climbing ledges out of the water and walls on land;
-- two tuning garages: performance upgrades, nitro, SA wheels, SA spoilers/hoods, bumpers and side skirts generated to fit each car, window tint, neon, ride height, tyre smoke;
+- swimming and diving with a breath bar and drowning; leaving a sinking car;
+- climbing ledges out of the water and walls on land, vaulting low obstacles;
+- two tuning garages: performance upgrades, nitro, 12 new wheels, spoilers and scoops, bumpers and side skirts generated in game to fit each car, window tint, neon, ride height, tyre smoke;
 - busier streets, sturdier bikes, knife stealth kills, gangs that react when you aim at them.
 
 Requirements: GTA Vice City 1.0, Ultimate ASI Loader, Mod Loader. Install by copying `modloader\ViceAndreas` from the release zip. Toggle it with an `IgnoreMods` entry in `modloader.ini` or `[Geral] Ativado = 0`.
 
-No game files are distributed. The SA-derived extras (animations, SA parts/wheels, generated parts, window tint) are created on the player's PC from their own San Andreas install with `ferramentas\gerar_extras.bat` (needs Python 3). Without them the rest of the mod still works.
+No game files are distributed. All animations, wheels and parts are the project's own work (authored by the scripts in `tools/`) and ship ready to use; per-car parts and window tint are generated in game. `MANIFESTO.txt` in the zip lists every file's origin.
 
 In-game text is in Brazilian Portuguese. Code is MIT-licensed.
 </details>

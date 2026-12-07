@@ -1,4 +1,4 @@
-// Swimming, San Andreas style: tread / breast stroke / crawl at the surface, dive and swim
+// Swimming: tread / breast stroke / crawl at the surface, dive and swim
 // under water with a breath bar, climb out at ledges (climb.cpp).
 //
 // The player is driven from right after CPed::ProcessControl (CPlayerPed::ProcessControl,
@@ -51,7 +51,14 @@ constexpr int PART_WATER_CIRCLE = 0x25, POBJ_PED_SPLASH = 7, POBJ_SPLASHES_AROUN
 // tuning (metres, seconds)
 constexpr float kEnterDepth = 1.40f, kLeaveDepth = 1.15f, kDiveDepth = 2.2f;
 constexpr float kSpeedBreast = 2.0f, kSpeedCrawl = 3.0f, kSpeedUnder = 1.7f, kSpeedUnderFast = 2.6f;
-constexpr float kOffTread = -0.38f, kOffBreast = -0.30f, kOffCrawl = -0.22f;   // origin below the surface
+// origin relative to the surface and the speed at which each stroke plays at rate 1: the
+// geometry the animations were authored for (param lines of va_anims_root.txt)
+static float OffTread() { return Anim_Param("nivel_boiar", -0.40f); }
+static float OffBreast() { return Anim_Param("nivel_peito", -0.24f); }
+static float OffCrawl() { return Anim_Param("nivel_crawl", -0.20f); }
+static float RateBreast() { return Anim_Param("veloc_peito", 2.0f); }
+static float RateCrawl() { return Anim_Param("veloc_crawl", 3.0f); }
+static float RateUnder() { return Anim_Param("veloc_submerso", 1.7f); }
 constexpr float kDrownHpPerSec = 14.0f;
 
 enum St { ST_OUT, ST_SURFACE, ST_DIVE, ST_UNDER, ST_CLIMB };
@@ -235,7 +242,7 @@ static void Enter(void* ped, float W) {
     g.t = 0;
     g.anim = -1;
     g.v = CVector{ms.x * 50.0f * 0.5f, ms.y * 50.0f * 0.5f, ms.z * 50.0f};
-    g.offZ = kOffTread;
+    g.offZ = OffTread();
     g.ascendT = 0;
     int ps = Fld<int>(ped, O::PedState);
     if (ps >= PS_JUMP && ps <= PS_EVADE) Fld<int>(ped, O::PedState) = PS_IDLE;   // jump/fall/getup/stagger
@@ -262,8 +269,8 @@ void Climb_Finished(void* ped) {
     g.anim = -1;
 }
 
-// Enter-vehicle key while swimming: the door walk/open anims can't play in the water, so (as SA does
-// for boats) go straight into the seat of the nearest free vehicle in reach; none in reach = ignore.
+// Enter-vehicle key while swimming: the door walk/open anims can't play in the water, so (as is
+// usual for boats) go straight into the seat of the nearest free vehicle in reach; none in reach = ignore.
 static bool EntersFromWater(void* ped, int ps) {
     if (!EnteringCar(ps)) return false;
     CVector p = EntPos(ped);
@@ -364,11 +371,11 @@ static void Surface(void* ped, float W, float depth, float ground, float dt) {
 
     float off;
     if (mag > 0.15f && hs > 0.3f) {
-        if (crawl) { PlayLoop(ped, VA_CRAWL, Clamp(hs / 2.8f, 0.6f, 1.3f)); off = kOffCrawl; }
-        else { PlayLoop(ped, VA_BREAST, Clamp(hs / 2.3f, 0.5f, 1.3f)); off = kOffBreast; }
+        if (crawl) { PlayLoop(ped, VA_CRAWL, Clamp(hs / RateCrawl(), 0.6f, 1.3f)); off = OffCrawl(); }
+        else { PlayLoop(ped, VA_BREAST, Clamp(hs / RateBreast(), 0.5f, 1.3f)); off = OffBreast(); }
     } else {
         PlayLoop(ped, VA_TREAD, 1.0f);
-        off = kOffTread;
+        off = OffTread();
     }
     g.offZ = Approach(g.offZ, off, 0.5f * dt);
     float tz = W + g.offZ;
@@ -390,7 +397,7 @@ static void Surface(void* ped, float W, float depth, float ground, float dt) {
         float ahead = hs > 0.3f ? 0.7f : 0.0f;
         CVector p = EntPos(ped);
         Circle(p.x + fx * ahead, p.y + fy * ahead, W);
-        g.rippleT = hs > 0.3f ? (crawl ? 0.45f : 0.8f) : 1.6f;
+        g.rippleT = hs > 0.3f ? (crawl ? 0.5f : 1.2f) / Clamp(hs / (crawl ? RateCrawl() : RateBreast()), 0.5f, 1.3f) : 1.6f;
     }
     g.breath = Approach(g.breath, g_cfg.breathSeconds, 3.0f * dt);
 }
@@ -430,7 +437,7 @@ static void Under(void* ped, float W, float depth, float dt) {
     float h = Fld<float>(ped, O::Heading);
     float fx = -sinf(h), fy = cosf(h);
     float speed = (fast ? kSpeedUnderFast : kSpeedUnder) * mag * scale;
-    // forward follows the camera pitch (look down to go deeper), like San Andreas
+    // forward follows the camera pitch (look down to go deeper)
     float pitch = 0;
     if (mag > 0.15f && StickY() > 0.4f * mag) pitch = Clamp(CamFwd().z, -0.8f, 0.8f);
     float horiz = sqrtf(1.0f - pitch * pitch);
@@ -442,14 +449,14 @@ static void Under(void* ped, float W, float depth, float dt) {
     g.v.z = Approach(g.v.z, vzWant, 3.0f * dt);
     float hs = sqrtf(g.v.x * g.v.x + g.v.y * g.v.y);
     float sp3 = sqrtf(hs * hs + g.v.z * g.v.z);
-    if (mag > 0.15f || g.ascendT > 0) PlayLoop(ped, VA_UNDER, Clamp(sp3 / 1.66f, 0.6f, 1.6f));
+    if (mag > 0.15f || g.ascendT > 0) PlayLoop(ped, VA_UNDER, Clamp(sp3 / RateUnder(), 0.6f, 1.6f));
     else PlayLoop(ped, VA_GLIDE, 1.0f);
 
     float z = EntPos(ped).z;
     if (g.t > 0.4f && g.v.z >= 0 && z >= W - 0.55f) {             // reached the surface
         g.st = ST_SURFACE;
         g.t = 0;
-        g.offZ = kOffTread;
+        g.offZ = OffTread();
         CVector p = EntPos(ped);
         Circle(p.x, p.y, W);
         PlayLoop(ped, VA_TREAD, 1.0f, 6.0f);

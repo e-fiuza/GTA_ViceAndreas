@@ -1,4 +1,4 @@
-"""IMG archive readers: v1 (VC: .img + .dir) and v2 (SA: VER2 header)."""
+"""IMG archive readers: v1 (.img + .dir, as VC uses) and v2 (VER2 header)."""
 import struct, os
 
 class Img:

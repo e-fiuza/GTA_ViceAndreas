@@ -1,6 +1,6 @@
 """Minimal RenderWare DFF/TXD reader + VC (RW 3.4) writer.
 
-Reads VC (3.4) and SA (3.6) PC clumps into plain Python/numpy structures and
+Reads RenderWare 3.x PC clumps into plain Python/numpy structures and
 writes clean, non-native VC clumps (frames, geometry, materials, BinMesh).
 """
 import struct

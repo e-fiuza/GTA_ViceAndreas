@@ -1,4 +1,4 @@
-"""IFP animation files: read SA ANP3, read/write VC ANPK.
+"""IFP animation files: read/write VC ANPK.
 
 Keys are kept as the file stores them: quaternion (x, y, z, w) as a numpy array,
 time in seconds, translation (x, y, z) or None. Bone is the skin bone tag (-1 if none).
@@ -39,39 +39,6 @@ class Anim:
 
 def _cstr(b):
     return b.split(b'\0')[0].decode('latin1')
-
-
-# ------------------------------------------------------------------ SA (ANP3)
-def read_anp3(b):
-    assert b[:4] == b'ANP3', 'not ANP3'
-    block = _cstr(b[8:32])
-    n = struct.unpack_from('<I', b, 32)[0]
-    o = 36
-    anims = []
-    for _ in range(n):
-        name = _cstr(b[o:o + 24])
-        nseq, _size, _flags = struct.unpack_from('<III', b, o + 24)
-        o += 36
-        seqs = []
-        for _ in range(nseq):
-            sname = _cstr(b[o:o + 24])
-            ftype, nkeys, bone = struct.unpack_from('<IIi', b, o + 24)
-            o += 36
-            keys = []
-            for _ in range(nkeys):
-                if ftype in (3, 4):
-                    qx, qy, qz, qw, t = struct.unpack_from('<5h', b, o)
-                    q = np.array([qx, qy, qz, qw], np.float64) / 4096.0
-                    tr = None
-                    if ftype == 4:
-                        tr = np.array(struct.unpack_from('<3h', b, o + 10), np.float64) / 1024.0
-                    o += 10 if ftype == 3 else 16
-                    keys.append((t / 60.0, q, tr))
-                else:
-                    raise ValueError(f'ANP3 frame type {ftype} not supported ({name}/{sname})')
-            seqs.append(Seq(sname, bone, keys))
-        anims.append(Anim(name, seqs))
-    return block, anims
 
 
 # ------------------------------------------------------------------ VC (ANPK)

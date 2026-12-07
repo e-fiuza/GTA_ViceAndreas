@@ -1,11 +1,11 @@
-// Vice Andreas - San Andreas mechanics for GTA Vice City 1.0
+﻿// Vice Andreas - San Andreas mechanics for GTA Vice City 1.0
 // Common declarations: game addresses (VC 1.0 US), call helpers, utilities.
 #pragma once
 #include <windows.h>
 #include <stdint.h>
 #include <stddef.h>
 
-#define VA_VERSION "0.5.0"
+#define VA_VERSION "0.6.0"
 #define THISCALL __attribute__((thiscall))
 #define CDECL_   __attribute__((cdecl))
 
@@ -206,9 +206,20 @@ void Kit_Forget(void* veh);
 void Kit_ForgetAll();
 void Kit_Frame();
 void Kit_Log(void* veh);
-constexpr int KIT_SA_WHEELS = 17;
-const char* Kit_SaWheelName(int i);
-void* Kit_SaWheel(int i);        // library atomic (clone it), null if missing
+constexpr int KIT_WHEELS = 12;   // our wheels in pecas.vadff (tools/kit/biblioteca.py)
+const char* Kit_WheelName(int i);
+void* Kit_Wheel(int i);          // library atomic (clone it), null if missing
+void* Kit_LibAtomic(int cat, int part);   // library part (categories 0-2), null if missing
+bool Kit_PartDraped(int cat, int part);   // moulded on each car instead of placed rigidly
+// parts generated for one car model (kitgen.cpp)
+struct KitPiece {
+    uint8_t cat, part;
+    char frame[24];          // car frame the piece hangs on ("chassis_dummy" = the car's root)
+    float m[12];             // local matrix: right, up, at, pos
+    char lib[24];            // "" = library part, else the atomic of that name in the generated clump
+};
+struct KitModel { KitPiece* p; int n; void* clump; };
+bool KitGen_Build(int model, void* veh, KitModel* out);
 // neon, ride height, tyre smoke (looks.cpp)
 constexpr int LOOK_COLOURS = 9;   // 0 = off
 constexpr int LOOK_HEIGHTS = 4;   // 0 = stock
@@ -245,10 +256,10 @@ void  Ped_MoveTo(void* ped, const CVector& target);             // velocity that
 void  Ped_SetHeading(void* ped, float h);
 float Ped_Health(void* ped);
 
-// extra animations (anim.cpp; San Andreas swim/climb converted by tools/anim)
+// extra animations (anim.cpp; our own swim/climb/vault animations, authored by tools/anim/autor.py)
 enum VaAnim {
     VA_TREAD, VA_BREAST, VA_CRAWL, VA_DIVE, VA_UNDER, VA_GLIDE, VA_JUMPOUT,
-    VA_CL_JUMP, VA_CL_JUMP_B, VA_CL_IDLE, VA_CL_PULL, VA_CL_STAND, VA_CL_FINISH, VA_CL_FALL,
+    VA_CL_JUMP, VA_VAULT, VA_CL_IDLE, VA_CL_PULL, VA_CL_STAND, VA_CL_FINISH,
     VA_ANIM_COUNT
 };
 void  Anim_Init();
@@ -266,6 +277,7 @@ float Anim_Duration(int a);
 bool  Anim_Done(void* assoc, int a);                  // non-looping animation reached its end
 CVector Anim_Root(int a, float t);                    // root motion (ped space: x right, y forward, z up)
 const char* Anim_Name(int a);
+float Anim_Param(const char* name, float def);        // "param" lines of va_anims_root.txt (authoring geometry)
 
 // ---------------------------------------------------------------- pool iteration
 struct VCPool { uint8_t* objects; uint8_t* byteMap; int size; int firstFree; };

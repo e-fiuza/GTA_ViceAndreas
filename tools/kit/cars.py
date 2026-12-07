@@ -6,9 +6,8 @@ import rw
 from img import Img
 from geom import transform
 
-# VA_JOGO / VA_SA come from the release launcher (gerar_extras.py); defaults = development layout.
+# VA_JOGO / VA_MOD override the development layout (game folder above the source tree).
 GAME = os.environ.get('VA_JOGO') or os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
-SA = os.environ.get('VA_SA') or os.path.normpath(os.path.join(GAME, '..', 'Grand Theft Auto San Andreas'))
 MOD = os.environ.get('VA_MOD') or os.path.join(GAME, 'modloader', 'ViceAndreas')   # where the mod's files go
 
 # Cars that never get body parts (emergency, service, big, RC, helis, special).

@@ -1,4 +1,4 @@
-// Extra animations (San Andreas swim/climb, converted by tools/anim/sa_to_vc.py).
+// Our own swim / climb / vault animations (authored from key poses by tools/anim/autor.py).
 //
 // va_anims.vaifp is loaded once, right after the game loads its own animation files,
 // as anim block "vaswim". There is no free association group (the game has a fixed
@@ -28,8 +28,11 @@ constexpr uint16_t fRunning = 1, fRepeat = 2, fDeleteFaded = 4, fPartial = 0x10,
 constexpr int kIdBase = 300;
 
 const char* const kNames[VA_ANIM_COUNT] = {
-    "Swim_Tread", "Swim_Breast", "SWIM_crawl", "Swim_Dive_Under", "Swim_Under", "Swim_Glide", "Swim_jumpout",
-    "CLIMB_jump", "CLIMB_jump_B", "CLIMB_idle", "CLIMB_Pull", "CLIMB_Stand", "CLIMB_Stand_finish", "CLIMB_jump2fall"};
+    "va_boiar", "va_peito", "va_crawl", "va_mergulho", "va_submerso", "va_deslize", "va_saida_agua",
+    "va_esc_pulo", "va_salto_obst", "va_esc_pendurado", "va_esc_puxar", "va_esc_subir", "va_esc_fim"};
+// these are useless without their root curve
+const bool kNeedsRoot[VA_ANIM_COUNT] = {false, false, false, false, false, false, false,
+                                        false, true, true, true, true, true};
 
 struct RootKey { float t; CVector p; };
 constexpr int kMaxRootKeys = 64;
@@ -38,6 +41,9 @@ struct Root { int n; RootKey k[kMaxRootKeys]; };
 uintptr_t g_prevLoadAnimFiles;
 void* g_hier[VA_ANIM_COUNT];
 Root g_root[VA_ANIM_COUNT];
+struct Param { char name[32]; float v; };
+Param g_param[32];
+int g_nParam;
 bool g_hooked, g_ready, g_rootsOk;
 }
 
@@ -71,7 +77,11 @@ static void LoadRoots() {
         float dur;
         int n;
         RootKey k;
-        if (sscanf(line, "anim %63s %f %d", name, &dur, &n) == 3) {
+        float v;
+        if (sscanf(line, "param %31s %f", name, &v) == 2) {
+            if (g_nParam < 32) { strncpy(g_param[g_nParam].name, name, 31); g_param[g_nParam].name[31] = 0; g_param[g_nParam++].v = v; }
+            cur = nullptr;
+        } else if (sscanf(line, "anim %63s %f %d", name, &dur, &n) == 3) {
             int i = AnimIndex(name);
             cur = i >= 0 ? &g_root[i] : nullptr;
             if (cur) cur->n = 0;
@@ -82,7 +92,7 @@ static void LoadRoots() {
     fclose(f);
     g_rootsOk = true;
     for (int i = 0; i < VA_ANIM_COUNT; i++)
-        if (g_root[i].n == 0 && (!strncmp(kNames[i], "CLIMB", 5) || !strcmp(kNames[i], "Swim_jumpout"))) { Log("anim: %s sem curva de raiz - escalada desligada", kNames[i]); g_rootsOk = false; }
+        if (g_root[i].n == 0 && kNeedsRoot[i]) { Log("anim: %s sem curva de raiz - escalada desligada", kNames[i]); g_rootsOk = false; }
 }
 
 static void LoadOurs() {
@@ -231,6 +241,11 @@ CVector Anim_Root(int a, float t) {
 }
 
 const char* Anim_Name(int a) { return a >= 0 && a < VA_ANIM_COUNT ? kNames[a] : "?"; }
+
+float Anim_Param(const char* name, float def) {
+    for (int i = 0; i < g_nParam; i++) if (!strcmp(g_param[i].name, name)) return g_param[i].v;
+    return def;
+}
 
 void Anim_Log(void* ped) {
     ForEachAssoc(Clump(ped), [&](uint8_t* as) {

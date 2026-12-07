@@ -1,16 +1,22 @@
-// Climbing ledges and walls (out of the water and on land), San Andreas style.
+// Climbing ledges and walls (out of the water and on land), and vaulting low obstacles.
 //
 // The ledge is found with line-of-sight tests: a horizontal ray for the wall face (and its
 // normal), a vertical ray for the top, then head room and the path over the edge. The climb
-// is the SA animation chain CLIMB_jump / Swim_jumpout -> CLIMB_idle -> CLIMB_Pull ->
-// CLIMB_Stand -> CLIMB_Stand_finish. The animations were converted without root motion; the
-// ped is moved along the extracted root curve instead, pinned to the ledge:
+// is the animation chain va_esc_pulo / va_saida_agua -> va_esc_pendurado -> va_esc_puxar ->
+// va_esc_subir -> va_esc_fim (tools/anim/autor.py). The animations carry no root motion; the
+// ped is moved along their root curves instead, pinned to the ledge:
 //   ped origin = anchor(stage) + R * root(stage, t)
 //   anchor(next) = anchor(stage) + R * (root(stage, end) - root(next, 0))
-// so the body is continuous across stages. While hanging the hands are about 1.07 m above
-// and 0.26 m ahead of the anchor, which fixes the hang anchor from the ledge. Low ledges
-// start the chain part-way, at the moment its height matches the ped. Collision is off
-// while climbing so the ledge itself does not push the ped back.
+// so the body is continuous across stages. While hanging the palms rest on the top, which
+// is "pegada_alto" above and "pegada_frente" ahead of the anchor (param lines of
+// va_anims_root.txt): that fixes the hang anchor from the ledge. Low ledges start the chain
+// part-way, at the moment its height matches the ped. Collision is off while climbing so
+// the ledge itself does not push the ped back.
+//
+// Running at an obstacle 0.5-1.2 m high with ground and room behind it, jump vaults it
+// (va_salto_obst): one hand on the top, the legs swing over, land and run on. Its root curve
+// was authored over a 1.0 m high, 0.4 m deep obstacle; it is stretched to the real height,
+// depth, distance and landing ground.
 #include "va.h"
 #include <math.h>
 #include <stdio.h>
@@ -55,6 +61,21 @@ struct Climb {
 };
 Climb c;
 bool g_ok;
+
+struct Vault {
+    bool active;
+    void* ped;
+    float t, rate, dur;
+    CVector start, right, fwd;
+    float heading;
+    float dY0, dY1, dH, dZ;     // stretch: distance to the face, depth, height, landing ground
+    float tUp, tDown, tLand;
+    float speed;                // m/s to carry on with
+    uint8_t savedCol;
+    float health;
+};
+Vault v;
+constexpr float kFeet = 1.04f;  // a standing ped's origin above the ground
 }
 
 // With collision off the world pass does not move the ped by its velocity, so it is placed
@@ -171,10 +192,11 @@ static void Begin(void* ped, const Ledge& L, bool fromWater) {
     c.right = CVector{L.fwd.y, -L.fwd.x, 0};
     c.heading = atan2f(-L.fwd.x, L.fwd.y);
     for (int s = 0; s < CS_COUNT; s++) c.dur[s] = Anim_Duration(kStageAnim[s]);
-    if (fromWater) c.dur[CS_APPROACH] = Anim_Duration(VA_JUMPOUT) * 1.8f;
+    if (fromWater) c.dur[CS_APPROACH] = Anim_Duration(VA_JUMPOUT);
     // hang anchor from the ledge, then chain the rest
     CVector edge = {L.wall.x, L.wall.y, L.top};
-    c.anchor[CS_IDLE] = CVector{edge.x - L.fwd.x * 0.22f, edge.y - L.fwd.y * 0.22f, L.top - 1.07f};
+    float ahead = Anim_Param("pegada_frente", 0.26f), up = Anim_Param("pegada_alto", 0.98f);
+    c.anchor[CS_IDLE] = CVector{edge.x - L.fwd.x * ahead, edge.y - L.fwd.y * ahead, L.top - up};
     for (int s = CS_PULL; s < CS_COUNT; s++) {
         int a0 = kStageAnim[s - 1], a1 = kStageAnim[s];
         float end = s - 1 == CS_IDLE ? kIdleTime : c.dur[s - 1];
@@ -202,7 +224,7 @@ static void Begin(void* ped, const Ledge& L, bool fromWater) {
     c.active = true;
     Ped_SetHeading(ped, c.heading);
     int anim = st == CS_APPROACH ? (fromWater ? VA_JUMPOUT : VA_CL_JUMP) : kStageAnim[st];
-    void* as = Anim_Play(ped, anim, 10.0f, st == CS_APPROACH && fromWater ? 1.0f / 1.8f : 1.0f, false);
+    void* as = Anim_Play(ped, anim, 10.0f, 1.0f, false);
     if (t0 > 0) Anim_SetTime(as, t0);
     Log("climb: %s, altura %.2f, comeca em %s t=%.2f (deslocamento %.2f m)", fromWater ? "saindo da agua" : "em terra",
         L.height, Anim_Name(anim), t0, sqrtf(c.off.x * c.off.x + c.off.y * c.off.y + c.off.z * c.off.z));
@@ -220,9 +242,153 @@ static void End(void* ped, bool ok) {
     Log("climb: %s", ok ? "terminou" : "cancelado");
 }
 
+// ------------------------------------------------------------------ vault
+struct VaultSpot { CVector wall, fwd; float dist, top, depth, base, land; };
+
+int g_vwhy[8];   // vfind: why obstacles were rejected
+
+static float Smooth(float k) { k = k < 0 ? 0 : k > 1 ? 1 : k; return k * k * (3 - 2 * k); }
+
+// a low obstacle ahead with its far side within reach, ground behind it and room to pass over
+static bool VaultProbe(CVector p, float h, VaultSpot* out, bool log) {
+    CVector f = {-sinf(h), cosf(h), 0};
+    float base = p.z - kFeet;
+    CVector wall{}, n{};
+    bool got = false;
+    const float rays[2] = {base + 0.3f, base + 0.6f};
+    for (float zr : rays) {
+        CVector a = {p.x, p.y, zr}, b = {p.x + f.x * 1.4f, p.y + f.y * 1.4f, zr};
+        if (!Ray(a, b, &wall, &n)) continue;
+        float nl = sqrtf(n.x * n.x + n.y * n.y);
+        if (fabsf(n.z) < 0.45f && nl > 0.01f && (n.x * f.x + n.y * f.y) / nl < -0.6f) { got = true; break; }
+    }
+    if (!got) { g_vwhy[0]++; if (log) Log("salto: sem obstaculo a frente"); return false; }
+    float nl = sqrtf(n.x * n.x + n.y * n.y);
+    CVector wf = {-n.x / nl, -n.y / nl, 0};
+    float dist = (wall.x - p.x) * wf.x + (wall.y - p.y) * wf.y;
+    if (dist < 0.3f || dist > 1.3f) { g_vwhy[1]++; if (log) Log("salto: obstaculo a %.2f m (0.3-1.3)", dist); return false; }
+    CVector hit{}, hn{};
+    auto down = [&](float d, float from, float to) -> float {   // ground/top height d metres past the face (-999 none)
+        CVector a = {wall.x + wf.x * d, wall.y + wf.y * d, from}, b = {a.x, a.y, to};
+        return Ray(a, b, &hit, &hn) && hn.z > 0.7f ? hit.z : -999.0f;
+    };
+    float top = down(0.08f, base + 1.6f, base + 0.3f);
+    if (top < -900 || top - base < 0.5f || top - base > 1.2f) {
+        g_vwhy[2]++;
+        if (log) Log("salto: altura %.2f fora de 0.5-1.2", top < -900 ? -1.0f : top - base);
+        return false;
+    }
+    float depth = 0;
+    for (float d = 0.18f; d <= 1.0f; d += 0.1f) {
+        float z = down(d, top + 0.5f, top - 0.3f);
+        if (z < -900 || z < top - 0.25f) { depth = d - 0.05f; break; }
+        if (fabsf(z - top) > 0.2f) { g_vwhy[3]++; if (log) Log("salto: topo irregular"); return false; }
+    }
+    if (depth <= 0) { g_vwhy[4]++; if (log) Log("salto: obstaculo fundo demais (> 1 m) - escalar"); return false; }
+    float landD = depth + 0.45f;
+    float land = down(landD, top + 0.5f, base - 1.5f);
+    if (land < -900 || land < base - 1.0f || land > base + 0.3f) { g_vwhy[5]++; if (log) Log("salto: sem chao do outro lado"); return false; }
+    // room over the top and to land and run on
+    CVector a0 = {wall.x - wf.x * 0.3f, wall.y - wf.y * 0.3f, 0}, a1 = {wall.x + wf.x * (landD + 0.7f), wall.y + wf.y * (landD + 0.7f), 0};
+    CVector l = {wall.x + wf.x * landD, wall.y + wf.y * landD, 0};
+    if (!Clear(CVector{a0.x, a0.y, top + 0.35f}, CVector{a1.x, a1.y, top + 0.35f}) ||
+        !Clear(CVector{a0.x, a0.y, top + 1.3f}, CVector{a1.x, a1.y, top + 1.3f}) ||
+        !Clear(CVector{l.x, l.y, top + 0.35f}, CVector{l.x, l.y, land + 0.3f}) ||
+        !Clear(CVector{l.x, l.y, land + 0.6f}, CVector{a1.x, a1.y, land + 0.6f})) {
+        g_vwhy[6]++;
+        if (log) Log("salto: sem espaco para passar");
+        return false;
+    }
+    out->wall = wall; out->fwd = wf; out->dist = dist; out->top = top; out->depth = depth; out->base = base; out->land = land;
+    if (log) Log("salto: obstaculo a %.2f m, altura %.2f, fundo %.2f, chao do outro lado %+.2f", dist, top - base, depth, land - base);
+    return true;
+}
+
+static CVector VaultPos(float t) {
+    CVector r = Anim_Root(VA_VAULT, t);
+    float up = t < v.tUp ? Smooth(t / v.tUp) : 1.0f - Smooth((t - v.tDown) / (v.tLand - v.tDown));
+    r.y += v.dY0 * Smooth(t / v.tUp) + v.dY1 * Smooth((t - v.tUp) / (v.tLand - v.tUp));
+    r.z += v.dH * up + v.dZ * Smooth((t - v.tDown) / (v.tLand - v.tDown));
+    return CVector{v.start.x + v.right.x * r.x + v.fwd.x * r.y, v.start.y + v.right.y * r.x + v.fwd.y * r.y, v.start.z + r.z};
+}
+
+static void VaultBegin(void* ped, const VaultSpot& S, float speed) {
+    memset(&v, 0, sizeof v);
+    v.ped = ped;
+    v.fwd = S.fwd;
+    v.right = CVector{S.fwd.y, -S.fwd.x, 0};
+    v.heading = atan2f(-S.fwd.x, S.fwd.y);
+    v.start = EntPos(ped);
+    v.dur = Anim_Duration(VA_VAULT);
+    v.tUp = Anim_Param("salto_t_cima", 0.15f);
+    v.tDown = Anim_Param("salto_t_desce", 0.40f);
+    v.tLand = Anim_Param("salto_t_pouso", 0.50f);
+    v.dY0 = S.dist - Anim_Param("salto_face", 0.75f);
+    v.dY1 = S.depth - Anim_Param("salto_prof", 0.40f);
+    v.dH = (S.top - S.base) - Anim_Param("salto_altura", 1.0f);
+    v.dZ = S.land - S.base;
+    v.speed = speed;
+    v.rate = speed / 2.8f < 1.0f ? 1.0f : speed / 2.8f > 1.5f ? 1.5f : speed / 2.8f;   // the clip covers 2.25 m in 0.8 s
+    v.savedCol = Fld<uint8_t>(ped, kUsesCollision) & 1;
+    Fld<uint8_t>(ped, kUsesCollision) &= ~1;
+    v.health = Ped_Health(ped);
+    int ps = Fld<int>(ped, O::PedState);
+    if (ps >= 41 && ps <= 45) Fld<int>(ped, O::PedState) = 1;            // the game's own jump: back to idle
+    v.active = true;
+    Ped_SetHeading(ped, v.heading);
+    Anim_Play(ped, VA_VAULT, 12.0f, v.rate, false);
+    Log("salto: comeca (velocidade %.1f m/s, ritmo %.2f)", speed, v.rate);
+}
+
+static void VaultEnd(void* ped, bool ok) {
+    if (!v.active) return;
+    v.active = false;
+    if (v.ped == ped) {
+        Anim_StopAll(ped, ok ? 6.0f : 8.0f);
+        if (v.savedCol && !Fld<uint8_t>(ped, O::InVehicle)) Fld<uint8_t>(ped, kUsesCollision) |= 1;
+        float s = ok ? v.speed / 50.0f : 0.0f;                               // carry on running
+        Fld<CVector>(ped, O::MoveSpeed) = CVector{v.fwd.x * s, v.fwd.y * s, 0};
+        Climb_Finished(ped);
+    }
+    Log("salto: %s", ok ? "terminou" : "cancelado");
+}
+
+static void VaultUpdate(void* ped) {
+    if (ped != v.ped) { v.active = false; return; }
+    float hp = Ped_Health(ped);
+    if (hp <= 0 || hp < v.health - 10.0f || Fld<uint8_t>(ped, O::InVehicle) || Fld<int>(ped, O::PedState) == 62) {
+        VaultEnd(ped, false);
+        return;
+    }
+    v.health = hp;
+    v.t += TimeStep() / 50.0f * v.rate;
+    if (v.t >= v.dur) {
+        Place(ped, VaultPos(v.dur));
+        VaultEnd(ped, true);
+        return;
+    }
+    CVector target = VaultPos(v.t), p = EntPos(ped);
+    if (fabsf(target.x - p.x) + fabsf(target.y - p.y) + fabsf(target.z - p.z) > 4.0f) { VaultEnd(ped, false); return; }
+    Place(ped, target);
+    Ped_SetHeading(ped, v.heading);
+    Fld<uint8_t>(ped, kUsesCollision) &= ~1;
+    if (!Anim_AnyOurs(ped)) { void* as = Anim_Play(ped, VA_VAULT, 20.0f, v.rate, false); Anim_SetTime(as, v.t); }
+    Anim_FadeGame(ped, 8.0f);
+}
+
 bool Climb_TryStart(void* ped, bool fromWater, float waterZ) {
     if (c.active && c.ped != ped) c.active = false;            // player ped was recreated mid-climb
-    if (!g_ok || !g_cfg.climbEnabled || c.active || !Anim_Ready() || !Anim_RootsReady()) return false;
+    if (v.active && v.ped != ped) v.active = false;
+    if (!g_ok || !g_cfg.climbEnabled || c.active || v.active || !Anim_Ready() || !Anim_RootsReady()) return false;
+    if (!fromWater) {                                          // running at a low obstacle: vault it
+        CVector ms = Fld<CVector>(ped, O::MoveSpeed);
+        float speed = sqrtf(ms.x * ms.x + ms.y * ms.y) * 50.0f;
+        VaultSpot S;
+        if (speed > 1.5f && VaultProbe(EntPos(ped), Fld<float>(ped, O::Heading), &S, false)) {
+            VaultBegin(ped, S, speed);
+            return true;
+        }
+    }
     Ledge L;
     if (!Probe(ped, fromWater, waterZ, &L, false)) return false;
     Begin(ped, L, fromWater);
@@ -230,6 +396,7 @@ bool Climb_TryStart(void* ped, bool fromWater, float waterZ) {
 }
 
 void Climb_Update(void* ped) {
+    if (v.active) { VaultUpdate(ped); return; }
     if (!c.active) return;
     if (ped != c.ped) { c.active = false; return; }
     float dt = TimeStep() / 50.0f;
@@ -267,9 +434,9 @@ void Climb_Update(void* ped) {
     Anim_FadeGame(ped, 8.0f);
 }
 
-void Climb_Cancel(void* ped) { End(ped, false); }
+void Climb_Cancel(void* ped) { End(ped, false); VaultEnd(ped, false); }
 
-bool Climb_Active() { return c.active && c.ped == PlayerPed(); }
+bool Climb_Active() { return (c.active && c.ped == PlayerPed()) || (v.active && v.ped == PlayerPed()); }
 
 void Climb_Init() {
     g_ok = CheckFn(kProcessLineOfSight, "53 56 57 55 81 EC 60 02 00 00") && CheckFn(kLineOfSightClear, "53 56 57 55");
@@ -295,6 +462,8 @@ void Climb_HarnessTest(const char* args) {
     if (!strcmp(sub, "probe") || !*sub) {
         Ledge L;
         Probe(ped, water, W, &L, true);
+    } else if ((!strcmp(sub, "go") || !strcmp(sub, "vault")) && (c.active || v.active)) {
+        Log("climb: ja em movimento (escalada %d, salto %d)", c.active, v.active);   // one at a time, like the game path
     } else if (!strcmp(sub, "go")) {
         Ledge L;
         if (Probe(ped, water, W, &L, true)) Begin(ped, L, water);
@@ -354,9 +523,54 @@ void Climb_HarnessTest(const char* args) {
         CallT(fn, ped, at.x, at.y, at.z);
         Ped_SetHeading(ped, h);
         Log("climb: no candidato %d", i);
+    } else if (!strcmp(sub, "vfind")) {                       // vfind [radius] [area]: obstacles to vault ("goto i" then)
+        static struct { CVector at; float h, height; } cand[24];
+        int n = 0;
+        float rad = 30, area = 0;
+        sscanf(args + strlen(sub), "%f %f", &rad, &area);
+        for (float gx = -area; gx <= area && n < 24; gx += 5.0f)
+            for (float gy = -area; gy <= area && n < 24; gy += 5.0f) {
+                CVector o = p;
+                if (area > 0) {                                     // a grid of centres on the ground around the player
+                    bool f;
+                    float gz = Ground_Below(p.x + gx, p.y + gy, p.z + 15.0f, &f);
+                    if (!f) continue;
+                    o = CVector{p.x + gx, p.y + gy, gz + kFeet};
+                }
+                int dirs = area > 0 ? 16 : 72;
+                for (int i = 0; i < dirs && n < 24; i++) {
+                    float a = i * 6.2831853f / dirs;
+                    CVector d = {-sinf(a), cosf(a), 0};
+                    CVector hit, nn;
+                    for (float zr = -0.75f; zr <= -0.35f; zr += 0.4f) {
+                        CVector from = {o.x, o.y, o.z + zr}, to = {o.x + d.x * rad, o.y + d.y * rad, o.z + zr};
+                        if (!Ray(from, to, &hit, &nn) || fabsf(nn.z) > 0.4f) continue;
+                        CVector st = {hit.x - d.x * 0.8f, hit.y - d.y * 0.8f, 0};
+                        bool f;
+                        float gz = Ground_Below(st.x, st.y, o.z + 1.0f, &f);
+                        if (!f) continue;
+                        st.z = gz + kFeet;
+                        VaultSpot S;
+                        if (!VaultProbe(st, a, &S, false)) continue;
+                        cand[n].at = st; cand[n].h = a; cand[n].height = S.top - S.base;
+                        Log("climb: salto %d: altura %.2f fundo %.2f em %.1f %.1f %.1f direcao %.2f", n, S.top - S.base, S.depth,
+                            st.x, st.y, st.z, a);
+                        n++;
+                        if (area > 0) i = dirs;                     // one per grid point
+                        break;
+                    }
+                }
+            }
+        Log("climb: %d obstaculos para saltar (falhas: sem obstaculo %d, distancia %d, altura %d, topo irregular %d, fundo %d, sem chao %d, sem espaco %d)",
+            n, g_vwhy[0], g_vwhy[1], g_vwhy[2], g_vwhy[3], g_vwhy[4], g_vwhy[5], g_vwhy[6]);
+        memset(g_vwhy, 0, sizeof g_vwhy);
+        Climb_SetCandidates(cand, n);
+    } else if (!strcmp(sub, "vault")) {                       // vault the obstacle ahead as if running at 4 m/s
+        VaultSpot S;
+        if (VaultProbe(p, Fld<float>(ped, O::Heading), &S, true)) VaultBegin(ped, S, 4.0f);
     } else if (!strcmp(sub, "state")) {
-        Log("climb: ativo %d estagio %d t %.2f", c.active, c.stage, c.t);
+        Log("climb: ativo %d estagio %d t %.2f; salto %d t %.2f", c.active, c.stage, c.t, v.active, v.t);
     } else {
-        Log("climb: comandos: probe | go | scan | state");
+        Log("climb: comandos: probe | go | scan | find | goto | vault | state");
     }
 }
