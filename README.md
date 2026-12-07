@@ -13,7 +13,7 @@ tudo num único plugin, que liga e desliga pelo Mod Loader.
 ![Idioma](https://img.shields.io/badge/idioma-PT--BR-009c3b)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
 
-<img src="docs/img/nado.jpg" alt="Tommy nadando em crawl perto da praia" width="820">
+<img src="docs/img/nado.jpg" alt="Tommy nadando de peito perto da praia" width="820">
 
 [Recursos](#-recursos) •
 [Instalação](#-instalação) •
