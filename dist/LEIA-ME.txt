@@ -33,6 +33,12 @@ INSTALAR
      (junte com a sua pasta modloader existente).
   2. Jogue.
 
+ATUALIZANDO DA 0.5
+  Apague antes a pasta modloader\ViceAndreas antiga (se quiser, guarde o seu
+  ViceAndreas.ini e copie-o de volta depois). Os arquivos que a 0.5 gerava a partir
+  do San Andreas (ferramentas, pecas_sa.vadff, pecas.vatxd, encaixe.dat, gerado\)
+  nao sao mais usados.
+
 O QUE VEM NO PACOTE
   Tudo e do proprio projeto: as animacoes e as pecas foram criadas pelos scripts
   do codigo-fonte, e as pecas sob medida e o vidro fume sao gerados dentro do
@@ -50,7 +56,8 @@ SAVES
   O arquivo de save do jogo (GTAVCsfN.b) continua normal. Os upgrades das oficinas
   ficam num arquivo ao lado (GTAVCsfN.va). Se voce tirar o mod, os saves continuam
   funcionando (so os upgrades deixam de aparecer).
-  Vindo da 0.5: carros com rodas do San Andreas voltam para a roda original.
+  Vindo da 0.5: rodas, aerofolios, capos e tetos da 0.5 voltam ao original do carro
+  (as pecas mudaram); o resto do tuning continua.
 
 CONTROLES
   Nadar: andar = nadar; correr (ou Shift) = crawl; pular = mergulhar.

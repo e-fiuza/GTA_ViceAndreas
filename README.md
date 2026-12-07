@@ -70,7 +70,7 @@ No Vice City original o Tommy morre ao cair na água, não existe oficina de tun
 | | |
 |:---:|:---:|
 | <img src="docs/img/oficina.jpg" alt="Menu da oficina" width="400"> | <img src="docs/img/neon_rodas.jpg" alt="Carro com rodas novas e neon" width="400"> |
-| Menu da oficina de Starfish Island | Rodas, neon e carro rebaixado |
+| Menu da oficina de Starfish Island (Carroceria) | Rodas, neon e carro rebaixado |
 | <img src="docs/img/pecas.jpg" alt="Peças geradas em vários carros" width="400"> | <img src="docs/img/radar.jpg" alt="Ícone da oficina no radar" width="400"> |
 | Peças feitas sob medida para cada carro | Ícone próprio no radar e no mapa |
 
@@ -125,8 +125,15 @@ Tudo fica salvo junto com o seu save. Os preços podem ser ajustados no ini.
    ```
 3. Abra o jogo. O arquivo `modloader\ViceAndreas\ViceAndreas.log` mostra o que foi ligado.
 
+### Atualizando da 0.5
+
+A instalação ficou mais simples: não precisa mais do GTA San Andreas, do Python nem do `gerar_extras.bat`.
+
+1. Apague a pasta `modloader\ViceAndreas` antiga. Se quiser manter suas configurações, guarde o `ViceAndreas.ini` e copie-o de volta depois.
+2. Instale a 0.6 como acima.
+
 > [!NOTE]
-> Saves com rodas da 0.5 (as rodas do San Andreas, que não existem mais) voltam para a roda original do carro; o resto do tuning continua.
+> Nos saves, as rodas, aerofólios, capôs e tetos comprados na 0.5 voltam ao original do carro, porque essas peças foram refeitas. O resto do tuning (desempenho, nitro, pintura, para-choques, saias, vidro e visual) continua.
 
 ## 🎮 Controles
 
@@ -285,7 +292,7 @@ Código distribuído sob a [licença MIT](LICENSE).
 - two tuning garages: performance upgrades, nitro, 12 new wheels, spoilers and scoops, bumpers and side skirts generated in game to fit each car, window tint, neon, ride height, tyre smoke;
 - busier streets, sturdier bikes, knife stealth kills, gangs that react when you aim at them.
 
-Requirements: GTA Vice City 1.0, Ultimate ASI Loader, Mod Loader. Install by copying `modloader\ViceAndreas` from the release zip. Toggle it with an `IgnoreMods` entry in `modloader.ini` or `[Geral] Ativado = 0`.
+Requirements: GTA Vice City 1.0, Ultimate ASI Loader, Mod Loader. Install by copying `modloader\ViceAndreas` from the release zip. Upgrading from 0.5: delete the old `modloader\ViceAndreas` folder first (keep your `ViceAndreas.ini` if you like); San Andreas files and Python are no longer needed. Toggle it with an `IgnoreMods` entry in `modloader.ini` or `[Geral] Ativado = 0`.
 
 No game files are distributed. All animations, wheels and parts are the project's own work (authored by the scripts in `tools/`) and ship ready to use; per-car parts and window tint are generated in game. `MANIFESTO.txt` in the zip lists every file's origin.
 

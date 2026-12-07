@@ -22,6 +22,8 @@ static void Teleport(float x, float y, float z) {
     CallT(fn, e, x, y, z);
 }
 
+static void* g_lastSpawn;   // "drive" prefers the vehicle "car"/"bike" just made
+
 static void* SpawnVehicle(int id, bool bike) {
     if (id < 130 || id > 236) { Log("harness: modelo de veiculo invalido %d", id); return nullptr; }
     LoadModelNow(id);
@@ -41,6 +43,7 @@ static void* SpawnVehicle(int id, bool bike) {
     CallC(A::ClearSpaceForMission, (const CVector*)&pos, mem);
     CallC(A::WorldAdd, mem);
     Log("harness: veiculo %d criado em %.1f %.1f %.1f (%p)", id, pos.x, pos.y, pos.z, mem);
+    g_lastSpawn = mem;
     return mem;
 }
 
@@ -103,6 +106,12 @@ static void Exec(char* line) {
     else if (!strcmp(cmd, "weapon") && n >= 1) GiveWeapon((int)a, n >= 2 ? (int)b : 100);
     else if (!strcmp(cmd, "health") && n >= 1) Fld<float>(p, O::Health) = a;
     else if (!strcmp(cmd, "money") && n >= 1) Mem<int>(A::Players + 0xA0) = (int)a;
+    else if (!strcmp(cmd, "hora") && n >= 1) {        // hora H [M]: set the game clock (CClock::SetGameClock)
+        if (CheckFn(0x487160, "8B 4C 24 08 A1 2C 4B 97 00")) {
+            CallC(0x487160, (uint8_t)a, (uint8_t)(n >= 2 ? b : 0));
+            Log("harness: hora %02d:%02d", (int)a, n >= 2 ? (int)b : 0);
+        } else Log("harness: SetGameClock nao confere");
+    }
     else if (!strcmp(cmd, "count")) Count();
     else if (!strcmp(cmd, "frames")) { extern int g_nProcess, g_nRender; Log("frames: process %d render %d", g_nProcess, g_nRender); }
     else if (!strcmp(cmd, "msg")) ShowNotice(args, 8000);
@@ -119,6 +128,7 @@ static void Exec(char* line) {
             if (v == cur) return;
             CVector q = EntPos(v);
             float dd = hypotf(q.x - pp.x, q.y - pp.y);
+            if (v == g_lastSpawn && dd < 12.0f) { bd = -1; best = v; }   // still in the pool and close
             if (dd < bd) { bd = dd; best = v; }
         });
         if (best && strstr(args, "warp")) {           // drive warp: straight into the seat (bikes too)
