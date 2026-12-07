@@ -732,21 +732,32 @@ def stand(pull_clip):
     # body path: lean in, rise over the right foot, stand
     stand_pos = STAND
     r3 = (foot_r + foot_l) / 2 - (positions(stand_pos)['foot_l'] + positions(stand_pos)['foot_r']) / 2
-    R = [(0.0, (0, 0, 0)), (0.15, (0, 0.03, 0.02)), (0.3, (0, 0.08, 0.06)),
-         (0.56, (0.04, foot_r[1] - 0.12, top_s + 0.72)), (0.84, r3)]
-    sa = P(p3, root=(-53, 0, 0), foot_r=(0, 0.6, -0.8, 0, W))
-    # right ankle path: up along the wall, over the edge, down onto the top (solved per frame)
-    step = [(0.2, (0.1, edge_s - 0.12, ank + 0.16)), (0.26, (0.1, edge_s + 0.06, ank + 0.14)), (0.3, tuple(foot_r))]
-    # the lift itself (to 0.2 s) as angles of thigh and shin in the side plane, degrees from forward,
-    # so the knee rises steadily: thigh forward then up, shin folded back past the wall corner
+    # The chest leans out over the hands, so a knee lifted straight up would pass through it:
+    # the right knee comes up outside the right arm and the foot lands on the top beside the
+    # right hand. The body moves over that foot, the left foot comes in, then the right foot
+    # steps in under the body while it rises.
+    foot_w = np.array([0.42, edge_s + 0.12, ank])          # right ankle on the top, beside the right hand
+    R = [(0.0, (0, 0, 0)), (0.15, (0.02, 0.03, 0.02)), (0.3, (0.07, 0.08, 0.06)),
+         (0.56, (0.12, foot_r[1] - 0.12, top_s + 0.72)), (0.84, r3)]
+    sa = P(p3, root=(-53, -9, 0), foot_r=(0, 0.5, -0.87, 0, W))   # torso tilted left: the right hip goes up
+    # right ankle path (solved per frame): out to the side and up along the wall, over the edge
+    # beside the hand, down onto the top; later the short step in, under the body
+    a0 = positions(p3)['foot_r']
+    lift = [(0.0, tuple(a0)), (0.1, (0.28, edge_s - 0.24, top_s - 0.14)), (0.2, (0.46, edge_s - 0.08, ank + 0.07)),
+            (0.26, (0.44, edge_s + 0.06, ank + 0.05)), (0.3, tuple(foot_w))]
+    step_in = [(0.6, tuple(foot_w)), (0.7, (0.27, edge_s + 0.2, ank + 0.08)), (0.8, tuple(foot_r))]
+    out_knee = np.array([0.9, 0.2, 0.35])               # knee out to the side, a little up
+    hip0 = positions(p3)['thigh_r']
+    knee0 = positions(p3)['calf_r'] - hip0               # the hanging leg's own bend, so t = 0 matches the pull
 
-    def side_angle(d):
-        return math.degrees(math.atan2(d[2], d[1]))
+    def hint_at(k0, k1, f):
+        h = np.asarray(k0, float) * (1 - f) + np.asarray(k1, float) * f
+        return tuple(h / np.linalg.norm(h))
     # the left leg hangs (in the world, not along the leaning body) with the knee a little bent
     # against the wall until its knee comes up to step over the edge
     hang_l = dict(thigh_l=(-0.05, 0.1, -0.99, 0, W), calf_l=(-0.02, -0.18, -0.98, 0, W), foot_l=(0, 0.6, -0.8, 0, W))
     sa.update(hang_l)
-    s1 = P(p3, root=(-50, 0, 0), chest=(-4, 0, 0), neck=(30, 0, 0), foot_r=FOOT_FLAT, **hang_l)
+    s1 = P(p3, root=(-50, -5, 0), chest=(-4, 0, 0), neck=(30, 0, 0), foot_r=FOOT_FLAT, **hang_l)
     s1 = hold_hands(s1, spline(R, 0.3), wr)
     s1['thigh_r'], s1['calf_r'] = leg_ik(s1, 'r', spline(R, 0.3), foot_r)
     s2 = P(s1, root=(-22, 0, 0), chest=(-2, 0, 0), neck=(12, 0, 0), head=(2, 0, 0),
@@ -765,32 +776,25 @@ def stand(pull_clip):
         r = spline(R, t)
         if t <= 0.3 + 1e-9:
             pose = hold_hands(pose, r, wr)
-        if t < 0.3:                        # the right foot comes up from hanging onto the top
+        if 0 < t < 0.3:                    # the right foot comes up from hanging onto the top
             pose = dict(pose)
-            Pf = positions(pose, r)
-            if t <= step[0][0]:
-                k = t / step[0][0]
-                if k < 1e-6:
-                    pass                           # exactly the pull's last pose
-                else:
-                    th0, sh0 = p3['thigh_r'][:3], p3['calf_r'][:3]     # hanging leg at the end of the pull (ped space)
-                    th1, sh1 = leg_ik(pose, 'r', r, step[0][1], hint=(0, 0.5, 0.87))   # where the lift ends
-                    a = spline([(0, (side_angle(th0), side_angle(sh0), 0)), (0.5, (-10, -150, 0)),
-                                (1, (side_angle(th1), side_angle(sh1), 0))], k)
-                    f = k * k * (3 - 2 * k)
-
-                    def aim(d0, d1, ang):
-                        x = d0[0] + (d1[0] - d0[0]) * f
-                        c = math.sqrt(max(1 - x * x, 0))
-                        return (x, c * math.cos(math.radians(ang)), c * math.sin(math.radians(ang)), 0, W)
-                    pose['thigh_r'] = aim(th0, th1, a[0])
-                    pose['calf_r'] = aim(sh0, sh1, a[1])
-            else:
-                pose['thigh_r'], pose['calf_r'] = leg_ik(pose, 'r', r, spline(step, t), hint=(0, 0.5, 0.87))
-        if t >= 0.3 - 1e-9:
+            k = min(t / 0.2, 1.0)
+            pose['thigh_r'], pose['calf_r'] = leg_ik(pose, 'r', r, spline(lift, t),
+                                                     hint=hint_at(knee0, out_knee, k * k * (3 - 2 * k)))
+        if t >= 0.3 - 1e-9:                # planted beside the hand, then the step in under the body
             pose = dict(pose)
-            pose['thigh_r'], pose['calf_r'] = leg_ik(pose, 'r', r, foot_r)
+            k = min(max((t - 0.3) / 0.3, 0.0), 1.0)
+            hint = hint_at(out_knee, (0.1, 1, 0.6), k * k * (3 - 2 * k))
+            pose['thigh_r'], pose['calf_r'] = leg_ik(pose, 'r', r, spline(step_in, t), hint=hint)
             pose['foot_r'] = FOOT_FLAT
+            # the right hand pushes on the right thigh, just behind the knee, while he rises over it
+            w = min(max((t - 0.3) / 0.1, 0.0), 1.0) * min(max((0.75 - t) / 0.13, 0.0), 1.0)
+            if w > 0:
+                w = w * w * (3 - 2 * w)
+                Pf = positions(pose, r)
+                on_knee = Pf['calf_r'] + 0.22 * (Pf['thigh_r'] - Pf['calf_r']) / np.linalg.norm(Pf['thigh_r'] - Pf['calf_r'])
+                on_knee = on_knee + np.array([0, 0, 0.07])
+                pose['arm_r'], pose['fore_r'] = arm_ik(pose, 'r', r, Pf['hand_r'] + (on_knee - Pf['hand_r']) * w)
         if t >= 0.56 - 1e-9:               # the left foot is down beside the right one
             pose = dict(pose)
             pose['thigh_l'], pose['calf_l'] = leg_ik(pose, 'l', r, foot_l)
